@@ -202,6 +202,16 @@ the query string and loads the caller's workspaces in one server function, so th
 finished page — permissions, both pickers already holding the person's workspaces, and the button.
 No loading state, no second round trip for the options.
 
+**What a key may ask about itself.** `GET /api-keys/current` answers what the presented key is
+(`kind`), what it may do (`scopes`) and where (`workspaces`). Each workspace comes with the role the
+caller holds there *now* and a `canCreateLinks` verdict, which is the intersection rule applied once
+on the server so a client never re-derives the role ladder. It is the only route a key may call about
+itself — everything personal (`/me/*`) stays cookie-only — and it mints nothing, so a leaked key gains
+no reach from it. A personal key follows its owner's live membership: leave a workspace and it drops
+out of the list; a workspace key reports exactly its own workspace, admin-equivalent and never the
+owner. It exists because a key-only client has no cookie to read and no other way to learn any of
+this: `/organizations` is cookie-only, and `/api-keys` refuses keys outright.
+
 **Other settings.** Secrets start with `sk_`; only a hash is stored, and the list shows the first
 nine characters (`start`). Names are required, up to 80 characters. The plugin's per-key rate limit
 is off (its default is 10 requests a day). `lastRequest` is shown as "last used" and updated on every

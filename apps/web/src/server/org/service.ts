@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, isNull } from 'drizzle-orm'
 import { Effect } from 'effect'
 import {
   organization,
@@ -49,6 +49,36 @@ export function listOrganizationsForUser(userId: string) {
           eq(organization.id, organizationMember.organizationId),
         )
         .where(eq(organizationMember.userId, userId)),
+    )
+  })
+}
+
+/**
+ * The memberships a person holds in the given workspaces, each with its workspace row, in one
+ * query.
+ *
+ * For callers that already hold a list of workspace ids and need the live role in each — an API
+ * key's grant, say — so checking N workspaces stays one round trip instead of N.
+ */
+export function listMembershipsForUserIn(userId: string, organizationIds: readonly string[]) {
+  return Effect.gen(function* () {
+    // `in ()` matches nothing and upsets some drivers, so answer before asking.
+    if (organizationIds.length === 0) return []
+    const db = yield* Db
+    return yield* operation('org.listMembershipsForUserIn', () =>
+      db
+        .select({ organization, member: organizationMember })
+        .from(organizationMember)
+        .innerJoin(
+          organization,
+          eq(organization.id, organizationMember.organizationId),
+        )
+        .where(
+          and(
+            eq(organizationMember.userId, userId),
+            inArray(organizationMember.organizationId, [...organizationIds]),
+          ),
+        ),
     )
   })
 }

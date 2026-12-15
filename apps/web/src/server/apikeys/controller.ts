@@ -3,9 +3,11 @@ import { Effect } from 'effect'
 import { toPersonalApiKeyDto, toWorkspaceApiKeyDto } from '#/server/api/serializers'
 import { audit } from '#/server/activity/audit'
 import { requireUserPrincipal, requireWorkspaceKeyManager } from '#/server/effect/access'
+import { requirePrincipal } from '#/server/effect/principal'
 import { os } from '#/server/orpc/implement'
 import type { ApiKeyScope } from '#/server/auth/api-keys'
 
+import { currentKeyWorkspaces } from './current'
 import { grantProblem, uniqueScopes, uniqueWorkspaces } from './grant'
 import {
   createApiKeyRecord,
@@ -27,6 +29,26 @@ const scopeChanges = (before: readonly ApiKeyScope[], after: readonly ApiKeyScop
 }
 
 export const apiKeysController = {
+  /**
+   * The one route a key may call about itself. A key-only client has no cookie session, so this is
+   * how it learns what it is holding: its kind, its scopes, and the workspaces it can reach with the
+   * role it holds in each. It changes nothing and mints nothing.
+   */
+  getCurrentApiKey: os.apiKeys.getCurrentApiKey.effect(function* ({ errors }) {
+    const principal = yield* requirePrincipal
+    const apiKey = principal.apiKey
+    if (!apiKey) {
+      return yield* Effect.fail(errors.UNAUTHORIZED({ message: 'This endpoint needs an API key' }))
+    }
+    return {
+      id: apiKey.id,
+      name: apiKey.name,
+      kind: apiKey.kind,
+      scopes: [...apiKey.scopes],
+      workspaces: yield* currentKeyWorkspaces(apiKey),
+    }
+  }),
+
   // ---------------------------------------------------------------- personal keys
   // Yours alone. No workspace in the path, because the owner is the caller.
 
