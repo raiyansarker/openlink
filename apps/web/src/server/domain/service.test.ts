@@ -13,6 +13,8 @@ import { DomainTaken, registerCustomDomain, refreshCustomDomain, removeCustomDom
 
 type Row = typeof customDomain.$inferSelect
 
+type RegistryRecord = { type: string; name: string; value: string; purpose: string; status: string }
+
 function fixture(options: {
   missing?: boolean
   status?: string
@@ -23,11 +25,16 @@ function fixture(options: {
   provider?: 'memory' | 'cloudflare'
   /** The hostname is already in the table when registration checks. */
   taken?: boolean
+  /** What the provider answers while creating the hostname (often before its records exist). */
+  createRecords?: RegistryRecord[]
+  /** What the provider answers when the hostname is read back. */
+  records?: RegistryRecord[]
 } = {}) {
   const calls: string[] = []
   const row = {
     id: 'domain-1', organizationId: 'org-1', hostname: 'links.example.com',
     providerDomainId: 'old-provider-id', activeAt: options.activeAt ?? null,
+    dnsRecordsJson: '[]',
   } as Row
   let values: Record<string, unknown> = {}
   function step<A>(name: string, value: A): Promise<A> {
@@ -51,19 +58,24 @@ function fixture(options: {
     } }),
     delete: () => ({ where: () => step('delete', undefined) }),
   } as unknown as OpenLinkDb
+  const records: RegistryRecord[] = options.records ?? [
+    { type: 'CNAME', name: 'links', value: 'target', purpose: 'other', status: 'valid' },
+    { type: 'TXT', name: '_verify', value: 'token', purpose: 'verification', status: 'invalid' },
+    { type: 'TXT', name: '_pending', value: 'token', purpose: 'verification', status: 'pending' },
+  ]
   const remote = {
     id: options.providerId,
     hostname: 'normalized.example.com',
     status: options.status ?? 'pending_verification',
-    records: [
-      { type: 'CNAME', name: 'links', value: 'target', purpose: 'other', status: 'valid' },
-      { type: 'TXT', name: '_verify', value: 'token', purpose: 'verification', status: 'invalid' },
-      { type: 'TXT', name: '_pending', value: 'token', purpose: 'verification', status: 'pending' },
-    ],
+    records: options.createRecords ?? records,
   }
+  const refreshed = { ...remote, records }
   const client = {
     add: (hostname: string) => { expect(hostname).toBe('links.example.com'); return step('add', remote) },
-    refresh: (hostname: string) => { expect(hostname).toBe(row.hostname); return step('refresh', remote) },
+    refresh: (hostname: string) => {
+      expect([row.hostname, remote.hostname]).toContain(hostname)
+      return step('refresh', refreshed)
+    },
     // Removal uses the stored hostname; undoing a registration uses the provider's.
     remove: (hostname: string) => { expect([row.hostname, remote.hostname]).toContain(hostname); return step('remove', undefined) },
   } as unknown as ReturnType<typeof createOpenLinkDomainClient>
@@ -83,16 +95,72 @@ describe('domain service effects', () => {
     const effect = f.provide(registerCustomDomain(input))
     expect(f.calls).toEqual([])
     const row = await Effect.runPromise(effect)
-    expect(f.calls).toEqual(['check', 'add', 'insert'])
+    expect(f.calls).toEqual(['check', 'add', 'refresh', 'insert'])
     expect(row).toMatchObject({
       organizationId: 'org-1', hostname: 'normalized.example.com',
       readiness: 'pending', provider: 'cloudflare', providerDomainId: 'remote-1',
     })
     expect(row.id).toBeString()
+    // Stable, provider-agnostic order: the records the customer has to create, by name.
     expect(JSON.parse(row.dnsRecordsJson)).toEqual([
-      { type: 'CNAME', host: 'links', value: 'target', purpose: 'routing', status: 'verified' },
-      { type: 'TXT', host: '_verify', value: 'token', purpose: 'verification', status: 'failed' },
       { type: 'TXT', host: '_pending', value: 'token', purpose: 'verification', status: 'required' },
+      { type: 'TXT', host: '_verify', value: 'token', purpose: 'verification', status: 'failed' },
+      { type: 'CNAME', host: 'links', value: 'target', purpose: 'routing', status: 'verified' },
+    ])
+  })
+
+  test('registration stores the records the provider generated after the hostname existed', async () => {
+    // Cloudflare answers the creation with the routing record only, and adds the ownership
+    // and certificate records moments later. Reading back lists them before the first check.
+    const f = fixture({
+      provider: 'cloudflare',
+      createRecords: [
+        { type: 'CNAME', name: 'go.example.com', value: 'target', purpose: 'routing', status: 'pending' },
+      ],
+      records: [
+        { type: 'CNAME', name: 'go.example.com', value: 'target', purpose: 'routing', status: 'pending' },
+        { type: 'TXT', name: '_cf-custom-hostname.go.example.com', value: 'own', purpose: 'ownership', status: 'pending' },
+        { type: 'TXT', name: '_acme-challenge.go.example.com', value: 'acme', purpose: 'certificate', status: 'pending' },
+      ],
+    })
+    const row = await Effect.runPromise(f.provide(registerCustomDomain(input)))
+    expect(JSON.parse(row.dnsRecordsJson)).toEqual([
+      { type: 'CNAME', host: 'go.example.com', value: 'target', purpose: 'routing', status: 'required' },
+      { type: 'TXT', host: '_cf-custom-hostname.go.example.com', value: 'own', purpose: 'ownership', status: 'required' },
+      { type: 'TXT', host: '_acme-challenge.go.example.com', value: 'acme', purpose: 'certificate', status: 'required' },
+    ])
+  })
+
+  test('a failed read-back still registers the domain with the creation records', async () => {
+    const f = fixture({ provider: 'cloudflare', fail: 'refresh' })
+    const row = await Effect.runPromise(f.provide(registerCustomDomain(input)))
+    expect(f.calls).toEqual(['check', 'add', 'refresh', 'insert'])
+    expect(JSON.parse(row.dnsRecordsJson)).toHaveLength(3)
+  })
+
+  test('one TXT value per name: a rotated ownership token replaces the old one', async () => {
+    const f = fixture({
+      provider: 'cloudflare',
+      records: [
+        { type: 'TXT', name: '_cf-custom-hostname.go.example.com', value: 'old', purpose: 'ownership', status: 'invalid' },
+        { type: 'TXT', name: '_CF-Custom-Hostname.go.example.com.', value: 'new', purpose: 'ownership', status: 'pending' },
+        { type: 'TXT', name: '_cf-custom-hostname.go.example.com', value: 'new', purpose: 'ownership', status: 'pending' },
+      ],
+    })
+    await Effect.runPromise(f.provide(refreshCustomDomain('domain-1')))
+    expect(JSON.parse(f.values().dnsRecordsJson as string)).toEqual([
+      { type: 'TXT', host: '_cf-custom-hostname.go.example.com', value: 'new', purpose: 'ownership', status: 'required' },
+    ])
+  })
+
+  test('a provider that answers without records keeps the instructions before activation', async () => {
+    const f = fixture({ status: 'pending_verification', records: [] })
+    Object.assign(f.row, {
+      dnsRecordsJson: JSON.stringify([{ type: 'CNAME', host: 'links', value: 'target', purpose: 'routing', status: 'required' }]),
+    })
+    await Effect.runPromise(f.provide(refreshCustomDomain('domain-1')))
+    expect(JSON.parse(f.values().dnsRecordsJson as string)).toEqual([
+      { type: 'CNAME', host: 'links', value: 'target', purpose: 'routing', status: 'required' },
     ])
   })
 
@@ -111,7 +179,7 @@ describe('domain service effects', () => {
     expect(f.values().providerDomainId).toBe('new-id')
   })
 
-  for (const [status, readiness] of [['misconfigured', 'failed'], ['failed', 'failed'], ['pending_dns', 'pending'], ['unknown', 'verifying']]) {
+  for (const [status, readiness] of [['misconfigured', 'failed'], ['failed', 'failed'], ['pending_dns', 'pending'], ['pending_certificate', 'verifying'], ['unknown', 'verifying']]) {
     test(`refresh maps ${status} to ${readiness}`, async () => {
       const f = fixture({ status })
       await Effect.runPromise(f.provide(refreshCustomDomain('domain-1')))
@@ -168,14 +236,14 @@ describe('domain service effects', () => {
     const f = fixture({ fail: 'insert', cause: new Error('D1 unavailable') })
     const error = await Effect.runPromise(Effect.flip(f.provide(registerCustomDomain(input))))
     expect(error).toMatchObject({ _tag: 'BackendError', operation: 'domain.register.insert' })
-    expect(f.calls).toEqual(['check', 'add', 'insert', 'remove'])
+    expect(f.calls).toEqual(['check', 'add', 'refresh', 'insert', 'remove'])
   })
 
   test('if another workspace connected it in the meantime, its provider entry is left alone', async () => {
     const f = fixture({ fail: 'insert', cause: new Error('UNIQUE constraint failed: custom_domain.hostname') })
     const error = await Effect.runPromise(Effect.flip(f.provide(registerCustomDomain(input))))
     expect(error).toBeInstanceOf(DomainTaken)
-    expect(f.calls).toEqual(['check', 'add', 'insert'])
+    expect(f.calls).toEqual(['check', 'add', 'refresh', 'insert'])
   })
 
   for (const [fail, operation, workflow] of [
