@@ -104,6 +104,7 @@ bounce with an error at runtime. The general convention:
 | Settings: General (name, slug, logo editing) | read-only | read-only | visible | visible |
 | Settings: Workspace keys page | hidden from nav (notice on direct URL) | hidden | visible | visible |
 | Settings: Personal keys page | visible | visible | visible | visible |
+| `/grant` — accept a key request link | personal key yes; workspace key refused with the reason | same | both | both |
 | Transfer ownership / delete workspace | hidden | hidden | disabled + text | visible |
 
 Note the UI never *grants* anything: it only mirrors the API. A hidden button
@@ -112,6 +113,15 @@ is a UX guarantee, not a security boundary — the request guards below are.
 The scope picker is bounded the same way: it only offers scopes the caller's own
 role in the chosen workspace already allows, and the server re-checks that on
 write (`apikeys/grant.ts`), so the dialog cannot be made to over-grant.
+
+A **key request link** (`/grant?scopes=…&app=…`) is the same rule seen from the
+other side. The link carries only what an app can know — the permissions it
+needs, the kind of key, what to call it — and never a workspace, so the person
+accepting it is the one who decides where the key may work. The page then runs
+the same checks this document describes: `lib/apikeys/grant-problem.ts` refuses
+a workspace key from a member or viewer with a sentence instead of a dead end,
+and the create call is the ordinary `apiKeys.create*` route, so the ceiling is
+enforced once, on the server.
 
 ## Where each rule comes from
 
