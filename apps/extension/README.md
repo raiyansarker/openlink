@@ -9,20 +9,8 @@ Chrome, Edge and Brave (Manifest V3) and Firefox (Manifest V2) are built from th
 
 ## Install
 
-Two ways in: download a release, or build it yourself.
-
-### From a release
-
-Open [Releases](https://github.com/raiyansarker/openlink/releases?q=extension) and download the zip
-for your browser — `openlink-<version>-chromium.zip` or `openlink-<version>-firefox.zip`. Unzip it
-somewhere permanent; the browser loads the extension from that folder, so deleting it uninstalls the
-extension. Then follow the load steps below, pointing the browser at the unzipped folder instead of
-`dist/…`.
-
-### From source
-
-Prerequisites are the repository's own: **Bun 1.4.4** and **Node ≥ 24**. Then, from the repository
-root:
+Nothing is published yet — no store listing, no downloadable zip — so you build it. Prerequisites
+are the repository's own: **Bun 1.4.4** and **Node ≥ 24**. Then, from the repository root:
 
 ```sh
 bun install
@@ -33,7 +21,7 @@ bun run --cwd apps/extension build          # → apps/extension/dist/chromium
 
 1. Open `chrome://extensions` (or `edge://extensions`).
 2. Turn on **Developer mode**.
-3. Choose **Load unpacked** and pick `apps/extension/dist/chromium`, or the folder you unzipped.
+3. Choose **Load unpacked** and pick `apps/extension/dist/chromium`.
 
 ### Firefox
 
@@ -42,15 +30,15 @@ bun run --cwd apps/extension build:firefox  # → apps/extension/dist/firefox
 ```
 
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Choose **Load Temporary Add-on…** and pick `manifest.json` inside `apps/extension/dist/firefox`,
-   or inside the folder you unzipped.
+2. Choose **Load Temporary Add-on…** and pick `apps/extension/dist/firefox/manifest.json`.
 
 A temporary add-on is dropped when Firefox closes. For a permanent install the build needs signing,
 which is outside this repository.
 
 ## Releases
 
-A release ships two zips built from the same source, named after the version in `src/manifest.json`:
+When a release is cut it ships two zips built from the same source, named after the version in
+`src/manifest.json`:
 
 ```sh
 bun run --cwd apps/extension package           # dist/openlink-<version>-chromium.zip
@@ -58,11 +46,12 @@ bun run --cwd apps/extension package:firefox   # dist/openlink-<version>-firefox
 ```
 
 Both contain the build with `manifest.json` at the archive root, which is the layout Chrome and
-Firefox expect; nothing else from the repository is inside. The zips are attached to the GitHub
-release and never committed — `dist/` is ignored.
+Firefox expect; nothing else from the repository is inside. The zips are never committed — `dist/`
+is ignored.
 
 To cut one: bump the version in `src/manifest.json` (and `package.json`, so the two agree), tag
-`extension-v<version>`, and attach the two zips. Store submissions use the same artifacts.
+`extension-v<version>`, attach the two zips. Store submissions use the same artifacts. There is no
+such release yet: the extension is still unreviewed and unsigned, and 0.0.x is where it starts.
 
 ## Connect it to your app
 
