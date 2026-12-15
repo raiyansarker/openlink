@@ -1097,6 +1097,95 @@ describe('requests authenticated with an API key', () => {
   })
 })
 
+/**
+ * The one route a key calls about itself. A key-only client has no cookie, so this is its whole
+ * picture: what the key is, what it may do, and where.
+ */
+describe('the calling key (GET /api-keys/current)', () => {
+  const currentPath = '/api-keys/current'
+  const bearer = { authorization: 'Bearer sk_test-secret' }
+
+  const asPersonal = (overrides: Partial<ApiKeyPrincipal> = {}) => {
+    keyPrincipal = {
+      id: 'pkey-1', name: 'Laptop', kind: 'user', ownerId: 'user-1',
+      scopes: ['links:read', 'links:write'], workspaces: [org.id], ...overrides,
+    }
+  }
+  const asWorkspace = (overrides: Partial<ApiKeyPrincipal> = {}) => {
+    keyPrincipal = {
+      id: 'wkey-1', name: 'Deploy', kind: 'workspace', ownerId: org.id,
+      scopes: ['links:read', 'links:write'], workspaces: [org.id], ...overrides,
+    }
+  }
+
+  type CurrentKeyBody = {
+    id: string
+    name: string
+    kind: string
+    scopes: string[]
+    workspaces: { id: string; name: string; slug: string; role: string; canCreateLinks: boolean }[]
+  }
+
+  test('a personal key reports its kind, scopes and the role it holds now', async () => {
+    role = 'member'
+    asPersonal()
+    authenticated = false
+    const body = (await (await request('GET', currentPath, undefined, bearer)).json()) as CurrentKeyBody
+    expect(body).toEqual({
+      id: 'pkey-1',
+      name: 'Laptop',
+      kind: 'user',
+      scopes: ['links:read', 'links:write'],
+      workspaces: [{ id: org.id, name: org.name, slug: org.slug, role: 'member', canCreateLinks: true }],
+    })
+    // Key-only: the cookie path is never consulted.
+    expect(requireSession).not.toHaveBeenCalled()
+  })
+
+  test('a personal key narrows with its owner’s live role', async () => {
+    role = 'viewer'
+    asPersonal()
+    authenticated = false
+    const body = (await (await request('GET', currentPath, undefined, bearer)).json()) as CurrentKeyBody
+    expect(body.workspaces[0]).toMatchObject({ role: 'viewer', canCreateLinks: false })
+  })
+
+  test('a key without the links:write scope cannot create links, whatever the role', async () => {
+    role = 'owner'
+    asPersonal({ scopes: ['links:read'] })
+    authenticated = false
+    const body = (await (await request('GET', currentPath, undefined, bearer)).json()) as CurrentKeyBody
+    expect(body.scopes).toEqual(['links:read'])
+    expect(body.workspaces[0]?.canCreateLinks).toBe(false)
+  })
+
+  test('a workspace key acts as its workspace, and as nothing else', async () => {
+    role = 'viewer'
+    asWorkspace({ workspaces: [org.id, 'org-elsewhere'] })
+    authenticated = false
+    const body = (await (await request('GET', currentPath, undefined, bearer)).json()) as CurrentKeyBody
+    expect(body.kind).toBe('workspace')
+    // Admin-equivalent inside its own workspace, and never the owner.
+    expect(body.workspaces).toEqual([
+      { id: org.id, name: org.name, slug: org.slug, role: 'admin', canCreateLinks: true },
+    ])
+  })
+
+  test('a workspace the owner has left drops out instead of lingering', async () => {
+    role = null
+    asPersonal({ workspaces: [org.id] })
+    authenticated = false
+    const body = (await (await request('GET', currentPath, undefined, bearer)).json()) as CurrentKeyBody
+    expect(body.workspaces).toEqual([])
+  })
+
+  test('a cookie session has no key to report', async () => {
+    keyPrincipal = null
+    authenticated = true
+    expect((await request('GET', currentPath)).status).toBe(401)
+  })
+})
+
 // The real browser client against the real router: proves the two sides agree on the wire format.
 describe('frontend API client against the real server', () => {
   const client = createApiClient({

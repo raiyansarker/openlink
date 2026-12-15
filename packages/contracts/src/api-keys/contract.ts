@@ -8,6 +8,7 @@ import {
   CreateWorkspaceApiKeyRequest,
   CreatedPersonalApiKey,
   CreatedWorkspaceApiKey,
+  CurrentApiKey,
   ListPersonalApiKeysResponse,
   ListWorkspaceApiKeysResponse,
   OrganizationIdPath,
@@ -102,6 +103,17 @@ export const rotateApiKey = op(
   .input(type({ params: ApiKeyIdPath }))
   .output(CreatedWorkspaceApiKey)
 
+/**
+ * The key making the request, and the workspaces it reaches.
+ *
+ * The only route here that a key may call: a key-only client has no cookie session to read, so
+ * it needs one way to learn what it can do. It mints nothing, and it is deliberately outside both
+ * the personal and the workspace groups because it answers the same question for either kind.
+ */
+export const getCurrentApiKey = op('GET', 'getCurrentApiKey', '/api-keys/current', {
+  summary: 'The calling API key, its scopes, and the workspaces it reaches',
+}).output(CurrentApiKey)
+
 export const contract = {
   listApiKeys,
   createApiKey,
@@ -113,4 +125,5 @@ export const contract = {
   updatePersonalApiKey,
   rotatePersonalApiKey,
   revokePersonalApiKey,
+  getCurrentApiKey,
 } as const
