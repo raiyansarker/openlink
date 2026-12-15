@@ -35,6 +35,22 @@ bun run --cwd apps/extension build:firefox  # → apps/extension/dist/firefox
 A temporary add-on is dropped when Firefox closes. For a permanent install the build needs signing,
 which is outside this repository.
 
+## Releases
+
+A release ships two zips built from the same source, named after the version in `src/manifest.json`:
+
+```sh
+bun run --cwd apps/extension package           # dist/openlink-<version>-chromium.zip
+bun run --cwd apps/extension package:firefox   # dist/openlink-<version>-firefox.zip
+```
+
+Both contain the build with `manifest.json` at the archive root, which is the layout Chrome and
+Firefox expect; nothing else from the repository is inside. The zips are attached to the GitHub
+release and never committed — `dist/` is ignored.
+
+To cut one: bump the version in `src/manifest.json` (and `package.json`, so the two agree), tag
+`extension-v<version>`, and attach the two zips. Store submissions use the same artifacts.
+
 ## Connect it to your app
 
 1. Open the extension's settings: right-click the toolbar icon → **Options**, or
