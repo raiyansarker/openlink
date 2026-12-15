@@ -46,6 +46,30 @@ The web app listens on **port 3000**. Sign up, then create your first workspace.
 | OpenAPI JSON        | http://localhost:3000/api/v1/openapi.json |
 | API docs (Stoplight)| http://localhost:3000/api/docs |
 
+## Browser extension
+
+`apps/extension` shortens the page you are on from the toolbar, a keyboard shortcut, or the
+right-click menu. It is a **key-only client**: it talks to the app with a personal API key and never
+reads your cookies, so it works without being signed in and only ever reaches what that key reaches.
+
+```sh
+bun install
+bun run --cwd apps/extension build           # → apps/extension/dist/chromium
+bun run --cwd apps/extension build:firefox   # → apps/extension/dist/firefox
+```
+
+| Browser | Install the build |
+|---|---|
+| Chrome, Edge, Brave | Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, pick `apps/extension/dist/chromium` |
+| Firefox | Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…**, pick `apps/extension/dist/firefox/manifest.json` |
+
+Then open the extension's **Options** and connect a personal key: the page links to the app's
+`/grant` route, which asks for exactly the five scopes the extension uses. It defaults to
+`https://olnk.tech`; set **App** first for a self-hosted install.
+
+Scopes, permissions, the shortcut and troubleshooting are in
+[`apps/extension/README.md`](apps/extension/README.md).
+
 ## Monorepo layout
 
 ```
@@ -93,10 +117,13 @@ bun run lint
 bun run format         # Prettier on ts, tsx, md
 ```
 
-Web-only or database:
+Web-only, extension or database:
 
 ```sh
 bun run dev --filter=web
+bun run --cwd apps/extension dev          # watch build, no browser
+bun run --cwd apps/extension dev:browser  # watch build, opens the browser
+bun run --cwd apps/extension build:firefox
 cd apps/web && bun run db:migrate:local
 cd apps/web && bun run deploy    # build + wrangler deploy (Cloudflare auth required)
 ```
@@ -256,6 +283,7 @@ GitHub Actions (`.github/workflows/ci.yml`) on `main`, `backend`, and pull reque
 ## Docs
 
 - [Workspace roles & permissions](docs/roles.md) — what each role (owner, admin, member, viewer) can do, what the UI shows them, and how to change a permission
+- [Browser extension](apps/extension/README.md) — installing it, connecting a key, the scopes and browser permissions it asks for
 
 ## Stack reference
 
