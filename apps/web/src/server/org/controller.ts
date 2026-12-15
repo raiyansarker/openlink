@@ -10,6 +10,7 @@ import { requireOrgMemberEffect, requireOrgOwnerEffect } from '#/server/effect/a
 import { principalUserId } from '#/server/effect/principal'
 import { requireAuthSession } from '#/server/effect/session'
 import { audit } from '#/server/activity/audit'
+import { deleteWorkspaceApiKeys } from '#/server/apikeys/service'
 import { MediaStore } from '#/server/media/media-store'
 import { os } from '#/server/orpc/implement'
 import type { ErrorFactories } from '#/server/orpc/errors'
@@ -106,6 +107,7 @@ export const organizationsController = {
   deleteOrganization: os.organizations.deleteOrganization.effect(function* ({ input }) {
     yield* requireOrgOwnerEffect(input.params.organizationId)
     const existing = yield* getOrganizationById(input.params.organizationId)
+    yield* deleteWorkspaceApiKeys(input.params.organizationId)
     yield* deleteOrganization(input.params.organizationId)
     yield* MediaStore.removeQuietly(existing?.logoKey)
     return {}
