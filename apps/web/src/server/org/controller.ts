@@ -6,7 +6,7 @@ import {
   toPendingInviteDto,
   toWorkspaceMemberDto,
 } from '#/server/api/serializers'
-import { requireOrgAdminEffect, requireOrgMemberEffect, requireOrgOwnerEffect } from '#/server/effect/access'
+import { requireOrgMemberEffect, requireOrgOwnerEffect } from '#/server/effect/access'
 import { principalUserId } from '#/server/effect/principal'
 import { requireAuthSession } from '#/server/effect/session'
 import { audit } from '#/server/activity/audit'
@@ -30,7 +30,7 @@ import {
   getOrganizationById,
   listOrganizationsForUser,
 } from './service'
-import { isAdmin } from './permissions'
+import { roleCanUseScope } from '#/server/auth/api-keys'
 import { sendInviteEmail } from './invite-email'
 import { createWorkspace, suggestWorkspaceSlug, updateWorkspace } from './workspace'
 
@@ -75,14 +75,14 @@ export const organizationsController = {
   }),
 
   getOrganization: os.organizations.getOrganization.effect(function* ({ input, errors }) {
-    yield* requireOrgMemberEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'workspace:read')
     const org = yield* getOrganizationById(input.params.organizationId)
     if (!org) return yield* Effect.fail(errors.NOT_FOUND({ message: 'Organization not found' }))
     return toOrganizationDto(org)
   }),
 
   updateOrganization: os.organizations.updateOrganization.effect(function* ({ input, errors }) {
-    const { session } = yield* requireOrgAdminEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'workspace:write')
     const saved = yield* updateWorkspace({ organizationId: input.params.organizationId, ...input.body }).pipe(
       Effect.catchTags({
         UploadRejected: (error) => Effect.fail(errors.BAD_REQUEST({ message: error.message })),
@@ -129,13 +129,13 @@ export const organizationsController = {
   }),
 
   listMembers: os.organizations.listMembers.effect(function* ({ input }) {
-    yield* requireOrgMemberEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'members:read')
     const rows = yield* listMembers(input.params.organizationId)
     return { items: rows.map(toWorkspaceMemberDto) }
   }),
 
   updateMemberRole: os.organizations.updateMemberRole.effect(function* ({ input, errors }) {
-    const { session, membership } = yield* requireOrgAdminEffect(input.params.organizationId)
+    const { session, membership } = yield* requireOrgMemberEffect(input.params.organizationId, 'members:write')
     const row = yield* updateMemberRole({
       organizationId: input.params.organizationId,
       actorRole: membership.role,
@@ -152,9 +152,13 @@ export const organizationsController = {
   }),
 
   removeMember: os.organizations.removeMember.effect(function* ({ input, errors }) {
-    const { session, membership } = yield* requireOrgMemberEffect(input.params.organizationId)
+    // Leaving is always allowed; removing somebody else needs the members:write scope.
+    const { session, membership } = yield* requireOrgMemberEffect(input.params.organizationId, 'members:read')
     const actorUserId = session.session.user.id
-    if (actorUserId !== input.params.userId && !isAdmin(membership.role)) {
+    const mayRemoveOthers = session.apiKey
+      ? session.apiKey.scopes.includes('members:write')
+      : roleCanUseScope(membership.role, 'members:write')
+    if (actorUserId !== input.params.userId && !mayRemoveOthers) {
       return yield* Effect.fail(errors.FORBIDDEN({ message: 'Admin role required' }))
     }
     const removed = yield* removeMember({
@@ -172,13 +176,13 @@ export const organizationsController = {
   }),
 
   listOrganizationInvites: os.organizations.listOrganizationInvites.effect(function* ({ input }) {
-    yield* requireOrgAdminEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'invites:read')
     const rows = yield* listPendingInvites(input.params.organizationId)
     return { items: rows.map(toPendingInviteDto) }
   }),
 
   resendOrganizationInvite: os.organizations.resendOrganizationInvite.effect(function* ({ input, errors }) {
-    const { session } = yield* requireOrgAdminEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'invites:write')
     const { invite } = yield* resendInvite(input.params.organizationId, input.params.inviteId).pipe(
       Effect.catchTags(onInviteNotFound(errors)),
     )
@@ -192,7 +196,7 @@ export const organizationsController = {
   }),
 
   revokeOrganizationInvite: os.organizations.revokeOrganizationInvite.effect(function* ({ input, errors }) {
-    const { session } = yield* requireOrgAdminEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'invites:write')
     const revoked = yield* revokeInvite(input.params.organizationId, input.params.inviteId).pipe(
       Effect.catchTags(onInviteNotFound(errors)),
     )
@@ -205,7 +209,7 @@ export const organizationsController = {
   }),
 
   createOrganizationInvite: os.organizations.createOrganizationInvite.effect(function* ({ input }) {
-    const { session } = yield* requireOrgAdminEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'invites:write')
     const { invite } = yield* createMemberInvite({
       organizationId: input.params.organizationId,
       ...input.body,
