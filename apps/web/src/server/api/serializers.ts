@@ -235,13 +235,26 @@ export function toActivityDto(
   }
 }
 
-export function toApiKeyDto(row: ApiKeyRecord) {
+/** A personal key. Yours, so no owner field: the caller is the owner. */
+export function toPersonalApiKeyDto(row: ApiKeyRecord) {
   return {
     id: row.id,
-    organizationId: row.organizationId,
     name: row.name,
     prefix: row.prefix,
-    role: row.role,
+    scopes: row.scopes,
+    workspaces: row.workspaces,
+    createdAt: row.createdAt.toISOString(),
+    lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,
+  }
+}
+
+/** A workspace key. It reaches exactly the workspace it is listed under, so no list either. */
+export function toWorkspaceApiKeyDto(row: ApiKeyRecord) {
+  return {
+    id: row.id,
+    name: row.name,
+    prefix: row.prefix,
+    scopes: row.scopes,
     createdAt: row.createdAt.toISOString(),
     lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,
   }
