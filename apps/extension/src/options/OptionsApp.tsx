@@ -1,10 +1,11 @@
+import { Badge } from '@astryxdesign/core/Badge'
 import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
 import { Divider } from '@astryxdesign/core/Divider'
 import { Heading } from '@astryxdesign/core/Heading'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Link } from '@astryxdesign/core/Link'
-import { RadioList, RadioListItem } from '@astryxdesign/core/RadioList'
+import { List, ListItem } from '@astryxdesign/core/List'
 import { Section } from '@astryxdesign/core/Section'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
@@ -277,41 +278,35 @@ export default function OptionsApp() {
 
         {workspaces.length > 0 && (
           <Section padding={4}>
-            <VStack gap={3} hAlign="stretch">
-              <VStack gap={1} hAlign="start">
-                <Heading level={2}>Workspaces</Heading>
-                <Text type="supporting" color="secondary">
-                  {workspaces.length === 1
-                    ? 'The one workspace this key reaches.'
-                    : 'Select the one the panel opens on.'}
-                </Text>
-              </VStack>
+            <VStack gap={2} hAlign="stretch">
+              <HStack hAlign="between" vAlign="center" gap={3} width="100%">
+                <VStack gap={0} hAlign="start">
+                  <Heading level={2}>Workspaces</Heading>
+                  <Text type="supporting" color="secondary">
+                    Select the one the panel opens on.
+                  </Text>
+                </VStack>
+                <Badge variant="neutral" label={String(workspaces.length)} />
+              </HStack>
 
-              <RadioList
-                label="Workspace"
-                isLabelHidden
-                size="sm"
-                value={defaultWorkspaceId ?? ''}
-                onChange={(value) => void makeDefaultWorkspace(value)}
-                width="100%"
-              >
+              <List density="compact">
                 {workspaces.map((workspace) => (
-                  <RadioListItem
+                  <ListItem
                     key={workspace.organizationId}
-                    value={workspace.organizationId}
                     label={workspace.name}
-                    // The dot sits level with the name, not halfway down the pair of lines.
+                    description={workspace.slug}
+                    isSelected={workspace.organizationId === defaultWorkspaceId}
                     align="first-line"
-                    // The role is the one thing worth knowing per row. "Read only" rides along only
-                    // when it sets a row apart — said on every row, it is the banner again.
-                    description={
-                      !workspace.canCreateLinks && workspaces.some((w) => w.canCreateLinks)
-                        ? `${ROLE_LABEL[workspace.role]} — read only`
-                        : ROLE_LABEL[workspace.role]
+                    onClick={() => void makeDefaultWorkspace(workspace.organizationId)}
+                    endContent={
+                      <Text type="supporting" size="sm" color="secondary">
+                        {ROLE_LABEL[workspace.role]}
+                        {workspace.canCreateLinks ? '' : ' · read only'}
+                      </Text>
                     }
                   />
                 ))}
-              </RadioList>
+              </List>
             </VStack>
           </Section>
         )}
