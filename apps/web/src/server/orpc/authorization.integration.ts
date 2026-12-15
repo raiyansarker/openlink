@@ -41,6 +41,14 @@ const requireOrgMembership = mock((_userId: string, _organizationId: string) =>
 const getDomainInOrganization = mock((_domainId: string, _organizationId: string) => Effect.succeed(domain))
 const getOrganizationById = mock((_organizationId: string) => Effect.succeed(org))
 const listOrganizationsForUser = mock((_userId: string) => Effect.succeed([{ organization: org, member: { role, joinedAt: now } }]))
+// The live role in a set of workspaces, in one query. `role = null` models "not a member".
+const listMembershipsForUserIn = mock((_userId: string, organizationIds: readonly string[]) =>
+  Effect.succeed(
+    role === null || !organizationIds.includes(org.id)
+      ? []
+      : [{ organization: org, member: { role, joinedAt: now } }],
+  ),
+)
 const createMemberInvite = mock((input: { organizationId: string; email: string; role: string; createdByUserId: string }) => Effect.succeed({
   invite: { id: 'invite-1', ...input, expiresAt: now }, token: 'invite-token',
 }))
@@ -145,7 +153,7 @@ mock.module('#/server/domain/domain-links', () => ({
 }))
 mock.module('#/server/links/service', () => ({ createLinkRecord, getLinkInDomain, getLinkInOrganization, listLinksForDomain, updateLinkRecord, deleteLinkRecord }))
 mock.module('#/server/org/service', () => ({
-  createMemberInvite, getOrganizationById, listOrganizationsForUser,
+  createMemberInvite, getOrganizationById, listOrganizationsForUser, listMembershipsForUserIn,
   createOrganizationForUser,
   listInvitesForEmail, acceptInviteById, declineInviteForEmail, findInviteForEmail,
 }))
@@ -1169,6 +1177,15 @@ describe('the calling key (GET /api-keys/current)', () => {
     expect(body.workspaces).toEqual([
       { id: org.id, name: org.name, slug: org.slug, role: 'admin', canCreateLinks: true },
     ])
+  })
+
+  test('a repeated workspace in the stored grant lists once', async () => {
+    role = 'member'
+    asPersonal({ workspaces: [org.id, org.id] })
+    authenticated = false
+    const body = (await (await request('GET', currentPath, undefined, bearer)).json()) as CurrentKeyBody
+    expect(body.workspaces).toHaveLength(1)
+    expect(listMembershipsForUserIn).toHaveBeenCalledWith('user-1', [org.id])
   })
 
   test('a workspace the owner has left drops out instead of lingering', async () => {

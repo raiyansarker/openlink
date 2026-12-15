@@ -1,14 +1,16 @@
 import { Effect } from 'effect'
 
 import { type CurrentApiKeyWorkspace } from '@openlink/contracts'
-import { requireOrgMembership } from '#/server/api/access'
 import { roleCanUseScope } from '#/server/auth/api-keys'
 import type { ApiKeyPrincipal } from '#/server/effect/principal'
 import type { WorkspaceRole } from '#/server/org/permissions'
-import { getOrganizationById } from '#/server/org/service'
+import { getOrganizationById, listMembershipsForUserIn } from '#/server/org/service'
 
 /** One workspace as this key sees it; the wire shape, so the server and the client cannot drift. */
 type KeyWorkspace = typeof CurrentApiKeyWorkspace.infer
+
+/** What a listing needs of a workspace row — satisfied by the row itself or a joined one. */
+type WorkspaceRow = Pick<KeyWorkspace, 'id' | 'name' | 'slug'>
 
 /** Workspace keys act as the workspace: admin-equivalent, and never the owner. Matches `roleIn`. */
 const WORKSPACE_KEY_ROLE: WorkspaceRole = 'admin'
@@ -23,33 +25,33 @@ const WORKSPACE_KEY_ROLE: WorkspaceRole = 'admin'
  */
 export const currentKeyWorkspaces = (apiKey: ApiKeyPrincipal) =>
   Effect.gen(function* () {
-    // A workspace key's grant is already exactly its own workspace; read the owner instead so a
-    // key created before a workspace was renamed still lists correctly.
-    const organizationIds = apiKey.kind === 'workspace' ? [apiKey.ownerId] : apiKey.workspaces
+    /** The intersection rule, applied once here so clients never re-derive the role ladder. */
+    const asSeenByThisKey = (organization: WorkspaceRow, role: WorkspaceRole): KeyWorkspace => ({
+      id: organization.id,
+      name: organization.name,
+      slug: organization.slug,
+      role,
+      canCreateLinks: apiKey.scopes.includes('links:write') && roleCanUseScope(role, 'links:write'),
+    })
 
-    const resolved = yield* Effect.forEach(organizationIds, (organizationId) =>
-      Effect.gen(function* () {
-        const organization = yield* getOrganizationById(organizationId)
-        if (!organization) return null
+    // A workspace key is its workspace: one row, read from the workspace itself rather than from
+    // the grant, and never anywhere else whatever the stored blob says.
+    if (apiKey.kind === 'workspace') {
+      const organization = yield* getOrganizationById(apiKey.ownerId)
+      return organization ? [asSeenByThisKey(organization, WORKSPACE_KEY_ROLE)] : []
+    }
 
-        const role =
-          apiKey.kind === 'workspace'
-            ? apiKey.ownerId === organizationId
-              ? WORKSPACE_KEY_ROLE
-              : null
-            : ((yield* requireOrgMembership(apiKey.ownerId, organizationId))?.role ?? null)
-        if (!role) return null
+    // A personal key follows its owner's live membership. A repeated id is one workspace, not two
+    // — the stored grant is free text the plugin owns — and the memberships come back in a single
+    // query, so a key granted N workspaces costs one round trip rather than two per workspace.
+    const granted = [...new Set(apiKey.workspaces)]
+    if (granted.length === 0) return []
+    const memberships = yield* listMembershipsForUserIn(apiKey.ownerId, granted)
+    const byOrganization = new Map(memberships.map((row) => [row.organization.id, row]))
 
-        return {
-          id: organization.id,
-          name: organization.name,
-          slug: organization.slug,
-          role,
-          // The intersection rule, applied once here so clients never re-derive the role ladder.
-          canCreateLinks: apiKey.scopes.includes('links:write') && roleCanUseScope(role, 'links:write'),
-        } satisfies KeyWorkspace
-      }),
-    )
-
-    return resolved.filter((item): item is KeyWorkspace => item !== null)
+    // Grant order is the caller's order, which is the order the key was issued in.
+    return granted.flatMap((organizationId) => {
+      const membership = byOrganization.get(organizationId)
+      return membership ? [asSeenByThisKey(membership.organization, membership.member.role)] : []
+    })
   })
