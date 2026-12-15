@@ -34,6 +34,7 @@ import { Route as SettingsAccountsRouteImport } from './routes/settings/accounts
 import { Route as SettingsAppearanceRouteImport } from './routes/settings/appearance'
 import { Route as SettingsDevelopersRouteImport } from './routes/settings/developers'
 import { Route as SettingsDevicesRouteImport } from './routes/settings/devices'
+import { Route as SettingsPersonalKeysRouteImport } from './routes/settings/personal-keys'
 import { Route as SettingsProfileRouteImport } from './routes/settings/profile'
 import { Route as WIndexRouteImport } from './routes/w/index'
 import { Route as WOrgSlugRouteRouteImport } from './routes/w/$orgSlug/route'
@@ -179,6 +180,11 @@ const SettingsDevicesRoute = SettingsDevicesRouteImport.update({
   path: '/devices',
   getParentRoute: () => SettingsRouteRoute,
 } as any)
+const SettingsPersonalKeysRoute = SettingsPersonalKeysRouteImport.update({
+  id: '/personal-keys',
+  path: '/personal-keys',
+  getParentRoute: () => SettingsRouteRoute,
+} as any)
 const SettingsProfileRoute = SettingsProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -307,6 +313,7 @@ export interface FileRoutesByFullPath {
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/developers': typeof SettingsDevelopersRoute
   '/settings/devices': typeof SettingsDevicesRoute
+  '/settings/personal-keys': typeof SettingsPersonalKeysRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/settings/': typeof SettingsIndexRoute
@@ -351,6 +358,7 @@ export interface FileRoutesByTo {
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/developers': typeof SettingsDevelopersRoute
   '/settings/devices': typeof SettingsDevicesRoute
+  '/settings/personal-keys': typeof SettingsPersonalKeysRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/dashboard': typeof DashboardIndexRoute
   '/w': typeof WIndexRoute
@@ -396,6 +404,7 @@ export interface FileRoutesById {
   '/settings/appearance': typeof SettingsAppearanceRoute
   '/settings/developers': typeof SettingsDevelopersRoute
   '/settings/devices': typeof SettingsDevicesRoute
+  '/settings/personal-keys': typeof SettingsPersonalKeysRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/settings/': typeof SettingsIndexRoute
@@ -444,6 +453,7 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/developers'
     | '/settings/devices'
+    | '/settings/personal-keys'
     | '/settings/profile'
     | '/dashboard/'
     | '/settings/'
@@ -488,6 +498,7 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/developers'
     | '/settings/devices'
+    | '/settings/personal-keys'
     | '/settings/profile'
     | '/dashboard'
     | '/w'
@@ -532,6 +543,7 @@ export interface FileRouteTypes {
     | '/settings/appearance'
     | '/settings/developers'
     | '/settings/devices'
+    | '/settings/personal-keys'
     | '/settings/profile'
     | '/dashboard/'
     | '/settings/'
@@ -757,6 +769,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsDevicesRouteImport
       parentRoute: typeof SettingsRouteRoute
     }
+    '/settings/personal-keys': {
+      id: '/settings/personal-keys'
+      path: '/personal-keys'
+      fullPath: '/settings/personal-keys'
+      preLoaderRoute: typeof SettingsPersonalKeysRouteImport
+      parentRoute: typeof SettingsRouteRoute
+    }
     '/settings/profile': {
       id: '/settings/profile'
       path: '/profile'
@@ -924,6 +943,7 @@ interface SettingsRouteRouteChildren {
   SettingsAppearanceRoute: typeof SettingsAppearanceRoute
   SettingsDevelopersRoute: typeof SettingsDevelopersRoute
   SettingsDevicesRoute: typeof SettingsDevicesRoute
+  SettingsPersonalKeysRoute: typeof SettingsPersonalKeysRoute
   SettingsProfileRoute: typeof SettingsProfileRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
 }
@@ -934,6 +954,7 @@ const SettingsRouteRouteChildren: SettingsRouteRouteChildren = {
   SettingsAppearanceRoute: SettingsAppearanceRoute,
   SettingsDevelopersRoute: SettingsDevelopersRoute,
   SettingsDevicesRoute: SettingsDevicesRoute,
+  SettingsPersonalKeysRoute: SettingsPersonalKeysRoute,
   SettingsProfileRoute: SettingsProfileRoute,
   SettingsIndexRoute: SettingsIndexRoute,
 }
