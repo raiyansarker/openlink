@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 
 import { toDomainDto } from '#/server/api/serializers'
-import { requireOrgAdminEffect, requireOrgMemberEffect } from '#/server/effect/access'
+import { requireOrgMemberEffect } from '#/server/effect/access'
 import { audit } from '#/server/activity/audit'
 import { os } from '#/server/orpc/implement'
 
@@ -16,14 +16,14 @@ import { requireDomain } from './guards'
 
 export const domainsController = {
   listDomains: os.domains.listDomains.effect(function* ({ input }) {
-    yield* requireOrgMemberEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'domains:read')
     const rows = yield* listDomainsForOrganization(input.params.organizationId)
     const counts = yield* DomainLinks.counts(input.params.organizationId)
     return { items: rows.map((row) => toDomainDto(row, counts.get(row.id) ?? 0)) }
   }),
 
   addDomain: os.domains.addDomain.effect(function* ({ input, errors }) {
-    const { session } = yield* requireOrgAdminEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'domains:write')
     const row = yield* registerCustomDomain({
       organizationId: input.params.organizationId,
       hostname: input.body.hostname,
@@ -40,14 +40,14 @@ export const domainsController = {
   }),
 
   getDomain: os.domains.getDomain.effect(function* ({ input }) {
-    yield* requireOrgMemberEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'domains:read')
     const row = yield* requireDomain(input.params.organizationId, input.params.domainId)
     return toDomainDto(row, yield* DomainLinks.countFor(input.params.organizationId, row.id))
   }),
 
   removeDomain: os.domains.removeDomain.effect(function* ({ input, errors }) {
     const { organizationId, domainId } = input.params
-    const { session } = yield* requireOrgAdminEffect(organizationId)
+    const { session } = yield* requireOrgMemberEffect(organizationId, 'domains:write')
     const domain = yield* requireDomain(organizationId, domainId)
     // Its links are deleted with it (the foreign key cascades); the log keeps how many.
     const linkCount = yield* DomainLinks.countFor(organizationId, domainId)
@@ -63,7 +63,7 @@ export const domainsController = {
   }),
 
   refreshDomainStatus: os.domains.refreshDomainStatus.effect(function* ({ input }) {
-    yield* requireOrgAdminEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'domains:write')
     const row = yield* requireDomain(input.params.organizationId, input.params.domainId)
     const updated = yield* refreshCustomDomain(input.params.domainId)
     return toDomainDto(updated ?? row, yield* DomainLinks.countFor(input.params.organizationId, row.id))
