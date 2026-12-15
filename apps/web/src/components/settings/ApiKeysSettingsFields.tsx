@@ -151,7 +151,7 @@ export default function ApiKeysSettingsFields() {
         wrap="wrap"
       >
         <VStack gap={1} hAlign="start">
-          <Heading level={1}>API keys</Heading>
+          <Heading level={1}>Workspace keys</Heading>
           <Text type="supporting" color="secondary">
             Authenticate scripts and integrations with scoped access to this workspace.
           </Text>
@@ -168,13 +168,13 @@ export default function ApiKeysSettingsFields() {
 
       {!canManage ? (
         <Text type="supporting" color="secondary">
-          Only workspace owners and admins can view and manage API keys.
+          Only workspace owners and admins can view and manage workspace keys.
         </Text>
       ) : null}
-      {canManage && query.isPending ? <SettingsSkeleton variant="rows" count={3} label="Loading API keys…" /> : null}
+      {canManage && query.isPending ? <SettingsSkeleton variant="rows" count={3} label="Loading workspace keys…" /> : null}
       {canManage && query.isError ? (
         <VStack gap={2} hAlign="start" aria-live="polite">
-          <Text>{apiErrorMessage(query.error, 'Could not load API keys.')}</Text>
+          <Text>{apiErrorMessage(query.error, 'Could not load workspace keys.')}</Text>
           <Button size="sm" variant="secondary" label="Try again" onClick={() => void query.refetch()} />
         </VStack>
       ) : null}
@@ -185,7 +185,7 @@ export default function ApiKeysSettingsFields() {
           <Button
             variant="secondary"
             size="sm"
-            label="Create API key"
+            label="Create key"
             icon={<PlusIcon size={14} style={{ display: 'flex' }} />}
             onClick={() => setCreateOpen(true)}
           />
@@ -208,7 +208,7 @@ export default function ApiKeysSettingsFields() {
           <VStack gap={3} hAlign="center" width="100%" paddingBlock={8}>
             <ApiKeysIllustration width={180} />
             <VStack gap={1} hAlign="center">
-              <Text weight="semibold">No API keys yet</Text>
+              <Text weight="semibold">No workspace keys yet</Text>
               <Text type="supporting" color="secondary" justify="center">
                 Create a key to call the OpenLink API from scripts or integrations.
               </Text>

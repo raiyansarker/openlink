@@ -198,7 +198,7 @@ export default function PersonalApiKeysSettingsFields() {
         wrap="wrap"
       >
         <VStack gap={1} hAlign="start">
-          <Heading level={1}>Personal API keys</Heading>
+          <Heading level={1}>Personal keys</Heading>
           <Text type="supporting" color="secondary">
             Authenticate your own scripts and integrations, limited to the workspaces you choose.
           </Text>
@@ -213,10 +213,10 @@ export default function PersonalApiKeysSettingsFields() {
         />
       </HStack>
 
-      {query.isPending ? <SettingsSkeleton variant="rows" count={3} label="Loading personal API keys…" /> : null}
+      {query.isPending ? <SettingsSkeleton variant="rows" count={3} label="Loading personal keys…" /> : null}
       {query.isError ? (
         <VStack gap={2} hAlign="start" aria-live="polite">
-          <Text>{apiErrorMessage(query.error, 'Could not load your API keys.')}</Text>
+          <Text>{apiErrorMessage(query.error, 'Could not load your personal keys.')}</Text>
           <Button size="sm" variant="secondary" label="Try again" onClick={() => void query.refetch()} />
         </VStack>
       ) : null}
@@ -227,7 +227,7 @@ export default function PersonalApiKeysSettingsFields() {
           <Button
             variant="secondary"
             size="sm"
-            label="Create personal key"
+            label="Create key"
             icon={<PlusIcon size={14} style={{ display: 'flex' }} />}
             onClick={() => setCreateOpen(true)}
           />
