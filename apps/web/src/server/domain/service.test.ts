@@ -138,18 +138,23 @@ describe('domain service effects', () => {
     expect(JSON.parse(row.dnsRecordsJson)).toHaveLength(3)
   })
 
-  test('one TXT value per name: a rotated ownership token replaces the old one', async () => {
+  test('every TXT value a name needs is kept, exact repeats dropped', async () => {
+    // Cloudflare authorises once per key type and asks for both tokens at the same
+    // name, so distinct values must survive; only a repeated pair is noise.
     const f = fixture({
       provider: 'cloudflare',
       records: [
-        { type: 'TXT', name: '_cf-custom-hostname.go.example.com', value: 'old', purpose: 'ownership', status: 'invalid' },
-        { type: 'TXT', name: '_CF-Custom-Hostname.go.example.com.', value: 'new', purpose: 'ownership', status: 'pending' },
-        { type: 'TXT', name: '_cf-custom-hostname.go.example.com', value: 'new', purpose: 'ownership', status: 'pending' },
+        { type: 'TXT', name: '_acme-challenge.go.example.com', value: 'token-rsa', purpose: 'certificate', status: 'pending' },
+        { type: 'TXT', name: '_ACME-Challenge.go.example.com.', value: 'token-ecdsa', purpose: 'certificate', status: 'pending' },
+        { type: 'TXT', name: '_acme-challenge.go.example.com', value: 'token-rsa', purpose: 'certificate', status: 'pending' },
+        { type: 'TXT', name: '  ', value: 'orphan', purpose: 'certificate', status: 'pending' },
+        { type: 'TXT', name: '_acme-challenge.go.example.com', value: '', purpose: 'certificate', status: 'pending' },
       ],
     })
     await Effect.runPromise(f.provide(refreshCustomDomain('domain-1')))
     expect(JSON.parse(f.values().dnsRecordsJson as string)).toEqual([
-      { type: 'TXT', host: '_cf-custom-hostname.go.example.com', value: 'new', purpose: 'ownership', status: 'required' },
+      { type: 'TXT', host: '_acme-challenge.go.example.com', value: 'token-ecdsa', purpose: 'certificate', status: 'required' },
+      { type: 'TXT', host: '_acme-challenge.go.example.com', value: 'token-rsa', purpose: 'certificate', status: 'required' },
     ])
   })
 
