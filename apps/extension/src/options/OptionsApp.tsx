@@ -6,11 +6,10 @@ import { Heading } from '@astryxdesign/core/Heading'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Link } from '@astryxdesign/core/Link'
 import { StackItem } from '@astryxdesign/core/Layout'
-import { Section } from '@astryxdesign/core/Section'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { VStack } from '@astryxdesign/core/VStack'
-import { Fragment, useEffect, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 
 import { createClient, errorMessage, isMissingRoute, isUnauthorized } from '../lib/client'
 import { extensionKeyRequestUrl } from '../lib/grant'
@@ -172,10 +171,10 @@ export default function OptionsApp() {
       vAlign="start"
       width="100%"
       padding={6}
-      // Body, not surface: Section paints the surface, so on surface they would be invisible.
+      // One surface for the whole page: settings read as a single document, not a stack of cards.
       style={{ minHeight: '100dvh', background: 'var(--color-background-body)' }}
     >
-      <VStack gap={5} hAlign="stretch" width="100%" maxWidth={480}>
+      <VStack gap={6} hAlign="stretch" width="100%" maxWidth={480}>
         <HStack gap={3} vAlign="center" width="100%">
           <img src={LOGO_URL} alt="" width={32} height={32} />
           <VStack gap={0} hAlign="start">
@@ -186,7 +185,7 @@ export default function OptionsApp() {
           </VStack>
         </HStack>
 
-        <Section padding={4}>
+        <Block>
           <VStack gap={3} hAlign="stretch">
             <VStack gap={1} hAlign="start">
               <Heading level={2}>Connection</Heading>
@@ -274,10 +273,10 @@ export default function OptionsApp() {
               </VStack>
             </form>
           </VStack>
-        </Section>
+        </Block>
 
         {workspaces.length > 0 && (
-          <Section padding={4}>
+          <Block>
             <VStack gap={3} hAlign="stretch">
               <VStack gap={1} hAlign="start">
                 <Heading level={2}>Workspaces</Heading>
@@ -370,10 +369,10 @@ export default function OptionsApp() {
                 })}
               </VStack>
             </VStack>
-          </Section>
+          </Block>
         )}
 
-        <Section padding={4}>
+        <Block>
           <HStack hAlign="between" vAlign="center" gap={3} width="100%">
             <VStack gap={0} hAlign="start">
               <Heading level={2}>Shortcut</Heading>
@@ -388,8 +387,17 @@ export default function OptionsApp() {
               onClick={() => void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })}
             />
           </HStack>
-        </Section>
+        </Block>
       </VStack>
+    </VStack>
+  )
+}
+
+/** A group on the page. Nothing frames it — a heading and the air around it do the separating. */
+function Block({ children }: { children: ReactNode }) {
+  return (
+    <VStack gap={3} hAlign="stretch">
+      {children}
     </VStack>
   )
 }
