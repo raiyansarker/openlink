@@ -13,6 +13,7 @@ import CreateLinkShell from '#/components/create-link/CreateLinkShell'
 import { useOrganization } from '#/contexts/OrganizationContext'
 import type { ShortLink } from '#/lib/api/types'
 import { WorkspaceUrl } from '#/lib/dashboard/build-org-path'
+import { defaultDomainId } from '#/lib/links/domain-options'
 import {
   emptyDraft,
   generateSlug,
@@ -220,7 +221,7 @@ export default function CreateLinkForm({
   const isEditing = editLink != null
   const hasSavedPassword = isEditing && !!editLink.passwordProtected
   const navigate = useNavigate()
-  const { activeOrg, links, folders, createLink, updateLink } = useOrganization()
+  const { activeOrg, links, folders, domains, createLink, updateLink } = useOrganization()
 
   const [created, setCreated] = useState<ShortLink | null>(null)
   const uploadingRef = useRef(false)
@@ -238,9 +239,12 @@ export default function CreateLinkForm({
     })
   }
 
-  // The whole draft is the form's value; fields write it through `set`.
+  // A new link starts on the workspace's own short domain when it has one, so the
+  // common case needs no picker change; editing keeps the link's saved domain.
   const form = useForm({
-    defaultValues: editLink ? linkToDraft(editLink) : emptyDraft(initialFolderId),
+    defaultValues: editLink
+      ? linkToDraft(editLink)
+      : emptyDraft(initialFolderId, defaultDomainId(domains)),
     validators: {
       onSubmit: ({ value }) => {
         if (uploadingRef.current) return 'Wait for the preview image to finish uploading.'
@@ -317,6 +321,18 @@ export default function CreateLinkForm({
     }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // The workspace's domains arrive after mount (they come from a query), so the
+  // form can't be seeded with them up front: put a new link on the first ready
+  // custom domain as soon as there is one, unless the person already chose.
+  const seededDomain = useRef(false)
+  useEffect(() => {
+    if (isEditing || seededDomain.current) return
+    const preferred = defaultDomainId(domains)
+    if (!preferred || form.state.values.domainId !== null) return
+    seededDomain.current = true
+    form.setFieldValue('domainId', preferred)
+  }, [domains, isEditing, form])
 
   const submit = useCallback(() => {
     if (created || form.state.isSubmitting) return

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { buildDomainOptions, DEFAULT_DOMAIN_VALUE } from './domain-options'
+import { buildDomainOptions, defaultDomainId, DEFAULT_DOMAIN_VALUE } from './domain-options'
 
 const domain = (hostname: string, readiness: 'active' | 'pending' | 'verifying' | 'failed') => ({
   id: `id-${hostname}`,
@@ -60,5 +60,24 @@ describe('buildDomainOptions', () => {
 
   test('an empty app host falls back to a readable label', () => {
     expect(buildDomainOptions([], '')).toMatchObject([{ label: 'This app' }])
+  })
+})
+
+describe('defaultDomainId', () => {
+  test('a new link starts on the first ready custom domain', () => {
+    expect(
+      defaultDomainId([domain('links.acme.com', 'active'), domain('go.acme.com', 'active')]),
+    ).toBe('id-links.acme.com')
+  })
+
+  test('a domain still finishing DNS setup is never picked', () => {
+    expect(defaultDomainId([domain('pending.acme.com', 'pending')])).toBeNull()
+    expect(
+      defaultDomainId([domain('pending.acme.com', 'pending'), domain('ready.acme.com', 'active')]),
+    ).toBe('id-ready.acme.com')
+  })
+
+  test('no custom domains leaves the link on the app host', () => {
+    expect(defaultDomainId([])).toBeNull()
   })
 })

@@ -144,12 +144,13 @@ export const PREVIEW_IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif'
 export const MAX_PREVIEW_TITLE = 70
 export const MAX_PREVIEW_DESCRIPTION = 200
 
-export function emptyDraft(folderId: string | null): CreateLinkDraft {
+/** A blank draft. `domainId` is the domain the link starts on; `null` keeps it on the app's own host. */
+export function emptyDraft(folderId: string | null, domainId: string | null = null): CreateLinkDraft {
   return {
     destination: '',
     title: '',
     description: '',
-    domainId: null,
+    domainId,
     slug: '',
     folderId,
     tags: [],

@@ -9,6 +9,21 @@ export const DEFAULT_DOMAIN_VALUE = '__default__'
 
 type DomainLike = Pick<Domain, 'id' | 'hostname' | 'readiness'>
 
+/** Custom domains a link can actually be created on, in the workspace's own order. */
+function readyDomains(domains: readonly DomainLike[]): DomainLike[] {
+  return domains.filter((d) => d.readiness === 'active')
+}
+
+/**
+ * The domain a new link starts on: the first ready custom domain, so a workspace
+ * that owns a short domain creates links on it without touching the picker.
+ * `null` means the app's own host, which is all a workspace without custom
+ * domains has.
+ */
+export function defaultDomainId(domains: readonly DomainLike[]): string | null {
+  return readyDomains(domains)[0]?.id ?? null
+}
+
 function appHostOption(appHost: string): SelectorOptionData {
   return {
     value: DEFAULT_DOMAIN_VALUE,
@@ -41,7 +56,7 @@ export function buildDomainOptions(
 ): SelectorOptionType[] {
   if (domains.length === 0) return [appHostOption(appHost)]
 
-  const ready = domains.filter((d) => d.readiness === 'active')
+  const ready = readyDomains(domains)
   const pending = domains.filter((d) => d.readiness !== 'active')
 
   const options: SelectorOptionType[] = []
