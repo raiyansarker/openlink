@@ -73,7 +73,7 @@ Contracts live under `packages/contracts/src/` and are composed in `contract.ts`
 | `links`         | CRUD per domain, workspace search, bulk move/tag/delete, history |
 | `comments`      | Link comment threads and reactions                |
 | `activity`      | Workspace audit feed (also powers link history)   |
-| `apiKeys`       | Workspace API keys (`Authorization: Bearer sk_…`) |
+| `apiKeys`       | API keys, personal and workspace (`Authorization: Bearer sk_…`) |
 
 Short links resolve at `/{slug}` on any active custom domain (redirect, password gate, expiry/fallback, click limits).
 
@@ -139,68 +139,61 @@ operations now require an owner or admin.
 
 ### API keys
 
-Workspace API keys use the Better Auth [API key plugin](https://www.better-auth.com/docs/plugins/api-key)
-(`@better-auth/api-key`), configured in `apps/web/src/server/auth/api-keys.ts`.
-Clients send `Authorization: Bearer sk_…`; `requirePrincipal` verifies the key with
-`auth.api.verifyApiKey`. The dashboard and the `apiKeys` oRPC routes call `auth.api.*`
-through `apps/web/src/server/apikeys/service.ts`.
+Two kinds of key, both built on the Better Auth [API key plugin](https://www.better-auth.com/docs/plugins/api-key)
+(`@better-auth/api-key`), configured in `apps/web/src/server/auth/api-keys.ts`. They differ in
+**who they act for**, which is the only difference that matters:
 
-**Keys belong to workspaces.** The plugin runs with `references: 'organization'`, so a
-key's `referenceId` is the workspace id. Deleting a workspace deletes its keys.
+|  | Personal key | Workspace key |
+|---|---|---|
+| Belongs to | a user | a workspace |
+| Acts for | its owner | the workspace itself |
+| Reaches | the workspaces it was granted, up to what its owner can do **right now** | exactly its own workspace |
+| Managed by | its owner, and nobody else | the workspace's owners and admins |
+| Survives its creator leaving | no | yes |
+| API | `/api-keys` | `/organizations/{organizationId}/api-keys` |
 
-**Adapting the plugin to OpenLink workspaces.** For organization-owned keys, the plugin
-expects Better Auth's organization plugin: it reads members from a `member` model and
-checks roles against that plugin's access-control options. OpenLink has its own
-`organization` and `organization_member` tables instead, so `api-keys.ts` adds a small
-companion plugin (`openlink-workspace-members`). It makes three adaptations:
+Clients send `Authorization: Bearer sk_…`. `requirePrincipal` verifies the key with
+`auth.api.verifyApiKey` and returns a principal shaped like a session, so every handler treats
+both credentials the same way.
 
-- It declares a `member` model, and `instance.ts` maps that model to
-  `schema.organizationMember`. The plugin's membership lookups therefore read
-  `organization_member`. Better Auth never writes to this model; `joinedAt` is declared
-  only so its schema check accepts the table.
-- Its `init` puts `orgOptions` on the auth context with the roles below. The plugin uses
-  them for list, create, update and delete. `owner` is the creator role and has every
-  permission.
-- It does not install Better Auth's organization plugin. Workspaces, members and invites
-  stay with OpenLink's own code.
+**A key is a set of scopes, never a role.** `API_KEY_SCOPES` lives in
+`packages/contracts/src/api-keys/schema.ts` so the server and the dashboard enforce the same list.
+A key's effective permission is always the intersection of three things:
 
-| Workspace role | Manage API keys |
-| -------------- | --------------- |
-| Owner          | Yes             |
-| Admin          | Yes             |
-| Member         | No              |
-| Viewer         | No              |
+1. the scopes it was issued with,
+2. what its owner can do at the moment of the request, and
+3. the workspaces it was granted.
 
-The oRPC routes also require a signed-in owner or admin (`requireOrgAdminUserEffect`)
-before calling the plugin, and a request made with an API key can never manage keys.
+The third does not apply to a workspace key, which reaches one workspace by construction.
 
-This adaptation relies on plugin internals: it looks for `orgOptions` on the auth
-context and for a `member` model. Both packages are pinned to the same version
-(1.7.22). Run `bun test src/server/apikeys` after upgrading either one. Those tests use
-a real Better Auth instance, so they fail if the plugin stops finding members or roles.
+**Why personal keys re-read membership.** A personal key deliberately does *not* carry power of its
+own: `effect/access.ts` looks up its owner's live membership on every request. Demote the person and
+their keys shrink on the next call; remove them and their keys stop working. Workspace keys skip that
+lookup entirely — that is what makes them safe for CI, and why they must be managed by an admin.
 
-**Key role.** A key's workspace role (`admin`, `member` or `viewer`; never `owner`) is
-stored in the plugin's `permissions` field as `{ "workspace": ["<role>"] }`. The plugin
-only lets the server set `permissions`. For that reason the service creates keys and
-changes roles with server calls that pass the acting user's `userId`, not the request
-headers. A key without a valid role, for example one made by calling
-`/api/auth/api-key/create` directly, is hidden from the list and rejected when used.
+**What no key can do.** Deleting a workspace and transferring ownership have no scope at all, so they
+stay with a signed-in human owner. Keys also cannot mint or manage keys: `requireUserPrincipal` and
+`requireWorkspaceKeyManager` reject any key principal outright, so a leaked key cannot issue itself a
+wider one. Everything personal — `/me/*`, device sessions, invites addressed to you — is cookie-only.
 
-**Other settings:**
+**Other settings.** Secrets start with `sk_`; only a hash is stored, and the list shows the first
+nine characters (`start`). Names are required, up to 80 characters. The plugin's per-key rate limit
+is off (its default is 10 requests a day). `lastRequest` is shown as "last used" and updated on every
+authenticated request.
 
-- Secrets start with `sk_`. Only a hash is stored; the list shows the first 9
-  characters (`start`).
-- The plugin's per-key rate limit is off. Its default is 10 requests per day.
-- `lastRequest` (shown as "last used") is updated on every authenticated request.
-- Names are required, up to 80 characters.
+**Plugin endpoints.** The plugin also serves `/api/auth/api-key/*`. Those endpoints skip OpenLink's
+activity log, so they are switched off with `disabledPaths`; server code still reaches the same
+operations through `auth.api.*`.
 
-**Plugin endpoints.** The plugin also serves `/api/auth/api-key/*`. Those endpoints apply
-the same owner/admin check but skip OpenLink's activity log. The dashboard uses the
-`apiKeys` oRPC routes, which do write to it.
+**Storage.** `apikey.referenceId` is polymorphic — a user id or a workspace id, told apart by
+`configId` (`default` for personal keys, `workspace` for workspace keys) — so it carries no foreign
+key. Deleting a workspace removes its keys through `deleteWorkspaceApiKeys`, and a personal key whose
+workspaces no longer exist simply stops matching. Each key's grant is stored in the plugin's own
+`permissions` slot as `{"scopes": [...], "workspaces": [...]}`.
 
-**Migration.** `0014_better_auth_api_keys.sql` drops the old `api_key` table and creates
-the plugin's `apikey` table. Existing keys are not carried over: after the migration
-they stop working, and workspaces need to create new ones.
+**Migration.** `0017_user_and_workspace_api_keys.sql` drops the foreign key and deletes the keys
+issued under the old workspace-role model: a key now means a set of scopes owned by a user or a
+workspace, and those rows carry a role that no longer has a meaning.
 
 ### Changing the API
 
