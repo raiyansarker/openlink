@@ -28,6 +28,11 @@ export function createOpenLinkDomainClient(env: OpenLinkDomainEnv) {
         zoneId: env.CF_ZONE_ID,
         cnameTarget: env.CF_SAAS_CNAME_TARGET,
         customOriginServer: env.CF_SAAS_CUSTOM_ORIGIN,
+        // Certificates validate over HTTP: Cloudflare answers the challenge from the custom
+        // origin, so a customer never adds an `_acme-challenge` TXT. The SDK sends this when a
+        // custom hostname is created and has no update call, so a domain keeps the method it was
+        // created with.
+        ssl: { method: 'http' },
       }),
     })
   }
