@@ -46,11 +46,41 @@ The web app listens on **port 3000**. Sign up, then create your first workspace.
 | OpenAPI JSON        | http://localhost:3000/api/v1/openapi.json |
 | API docs (Stoplight)| http://localhost:3000/api/docs |
 
+## Browser extension
+
+`apps/extension` shortens the page you are on from the toolbar, a keyboard shortcut, or the
+right-click menu. It is a **key-only client**: it talks to the app with a personal API key and never
+reads your cookies, so it works without being signed in and only ever reaches what that key reaches.
+
+Nothing is published yet, so build it:
+
+```sh
+bun install
+bun run --cwd apps/extension build           # → apps/extension/dist/chromium
+bun run --cwd apps/extension build:firefox   # → apps/extension/dist/firefox
+```
+
+| Browser | Load it |
+|---|---|
+| Chrome, Edge, Brave | `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → pick `apps/extension/dist/chromium` |
+| Firefox | `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → pick `apps/extension/dist/firefox/manifest.json` |
+
+Both are "load unpacked", so the build never auto-updates, and Firefox drops it on close unless
+signed. `package` / `package:firefox` produce the zips a store or a release would take instead.
+
+Then open the extension's **Options** and connect a personal key: the page links to the app's
+`/grant` route, which asks for exactly the five scopes the extension uses. It defaults to
+`https://olnk.tech`; set **App** first for a self-hosted install.
+
+Scopes, permissions, the shortcut and troubleshooting are in
+[`apps/extension/README.md`](apps/extension/README.md).
+
 ## Monorepo layout
 
 ```
 openlink/
 ├── apps/
+│   ├── extension/           # Browser extension for Chrome and Firefox (a key-only client)
 │   └── web/                 # TanStack Start app on Cloudflare Workers (API + app shell)
 └── packages/
     ├── contracts/           # oRPC OpenAPI contract + ArkType schemas (shared with clients)
@@ -92,10 +122,13 @@ bun run lint
 bun run format         # Prettier on ts, tsx, md
 ```
 
-Web-only or database:
+Web-only, extension or database:
 
 ```sh
 bun run dev --filter=web
+bun run --cwd apps/extension dev          # watch build, no browser
+bun run --cwd apps/extension dev:browser  # watch build, opens the browser
+bun run --cwd apps/extension build:firefox
 cd apps/web && bun run db:migrate:local
 cd apps/web && bun run deploy    # build + wrangler deploy (Cloudflare auth required)
 ```
@@ -195,7 +228,10 @@ the page applies the same scope and role ceiling the server enforces, so a link 
 key wider than the person accepting it. The create dialog offers the same link for whatever is in
 the form ("Copy request link"). `parseApiKeyGrant` and `buildApiKeyGrantLink` in
 `packages/contracts/src/api-keys/grant-link.ts` are the one implementation both sides use. Without a
-`scopes` parameter a link opens an explanation instead of a form.
+`scopes` parameter a link opens an explanation instead of a form. The browser extension hands out one
+of these: its connect page and its empty panels build the link with `buildApiKeyGrantLink` for the
+five scopes the panels exercise, so a person creates exactly the key the extension needs and still
+picks the workspaces it may reach.
 
 The link is read **on the server**, in the route's loader (`lib/apikeys/grant-page-fn.ts`): it parses
 the query string and loads the caller's workspaces in one server function, so the first paint is the
@@ -210,7 +246,11 @@ itself — everything personal (`/me/*`) stays cookie-only — and it mints noth
 no reach from it. A personal key follows its owner's live membership: leave a workspace and it drops
 out of the list; a workspace key reports exactly its own workspace, admin-equivalent and never the
 owner. It exists because a key-only client has no cookie to read and no other way to learn any of
-this: `/organizations` is cookie-only, and `/api-keys` refuses keys outright.
+this: `/organizations` is cookie-only, and `/api-keys` refuses keys outright. The browser extension
+(`apps/extension`) lives on it: connect a **personal** key, and the panel offers exactly the workspaces
+that key reaches, greying out link creation where `canCreateLinks` is false. It talks to
+`https://olnk.tech` unless a self-hosted URL is saved, so a fresh install only needs the key. Install
+and connect it as described in [`apps/extension/README.md`](apps/extension/README.md).
 
 **Other settings.** Secrets start with `sk_`; only a hash is stored, and the list shows the first
 nine characters (`start`). Names are required, up to 80 characters. The plugin's per-key rate limit
@@ -248,6 +288,7 @@ GitHub Actions (`.github/workflows/ci.yml`) on `main`, `backend`, and pull reque
 ## Docs
 
 - [Workspace roles & permissions](docs/roles.md) — what each role (owner, admin, member, viewer) can do, what the UI shows them, and how to change a permission
+- [Browser extension](apps/extension/README.md) — installing it, connecting a key, the scopes and browser permissions it asks for
 
 ## Stack reference
 

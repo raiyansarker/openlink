@@ -1,0 +1,12 @@
+@import '@astryxdesign/core/reset.css';
+@import '@astryxdesign/core/astryx.css';
+@import '@astryxdesign/theme-neutral/theme.css';
+/* The web app's compiled theme, so the extension looks the same. */
+@import '../../../web/src/themes/openlink-neutral.css';
+
+/* The workspace rows are hand-built radios, so they need the focus ring the component
+   library would otherwise paint. Token colours only. */
+.olnk-workspace-row:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
