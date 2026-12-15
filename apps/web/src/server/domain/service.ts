@@ -58,39 +58,31 @@ function parseDnsRecords(json: string): { status?: string }[] {
 
 const PURPOSE_ORDER: Record<string, number> = { routing: 0, ownership: 1, certificate: 2 }
 
-/** How strongly a record's state says it is the value the provider is waiting for. */
-const statusRank = (status: DnsRecord['status']) =>
-  status === 'valid' ? 2 : status === 'pending' ? 1 : 0
-
 /**
- * The records the customer has to create, one row per name, in a stable order.
+ * The records the customer has to create, in a stable order.
  *
  * A provider answers with the routing CNAME plus ownership and certificate
- * records, and it re-issues the TXT value of a name it already asked for: an
- * ownership token for a hostname it re-verifies, a certificate order for a
- * renewed certificate. Keeping one TXT value per name means a check never
- * grows the panel (and the customer's DNS zone) by another TXT record, and the
- * latest value is the one shown. Other types keep every distinct value, since
- * one name can legitimately point at several addresses.
+ * records. Every distinct value is kept, because one name can need several at
+ * once: a certificate order authorises once per key type, and Cloudflare asks
+ * for every TXT value it returns. Only exact repeats are dropped, and because a
+ * check replaces the stored set, a value the provider stops asking for
+ * disappears instead of piling up.
  */
 function canonicalDnsRecords(records: readonly DnsRecord[]): DnsRecord[] {
-  const kept = new Map<string, DnsRecord>()
+  const seen = new Set<string>()
+  const kept: DnsRecord[] = []
   for (const record of records) {
+    // Values are kept as they are (TXT is case-sensitive); names are not.
     const name = record.name.trim().replace(/\.$/, '').toLowerCase()
-    if (!name || !record.value) continue
-    const key =
-      record.type === 'TXT'
-        ? `TXT\u0000${name}\u0000${record.purpose}`
-        : `${record.type}\u0000${name}\u0000${record.value.trim().toLowerCase()}`
-    const current = kept.get(key)
-    // TXT: the value with the best state replaces the one before it.
-    if (current && (record.type !== 'TXT' || statusRank(record.status) <= statusRank(current.status))) {
-      continue
-    }
-    kept.set(key, { ...record, name })
+    const value = record.value.trim()
+    if (!name || !value) continue
+    const key = `${record.type}\u0000${name}\u0000${value}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    kept.push({ ...record, name, value })
   }
   const purpose = (record: DnsRecord) => PURPOSE_ORDER[record.purpose] ?? 3
-  return [...kept.values()].sort(
+  return kept.sort(
     (a, b) =>
       purpose(a) - purpose(b) ||
       a.name.localeCompare(b.name) ||
