@@ -34,7 +34,10 @@ export const ApiKeyScope = type.enumerated(...API_KEY_SCOPES)
 export const API_KEY_KINDS = ['user', 'workspace'] as const
 export type ApiKeyKind = (typeof API_KEY_KINDS)[number]
 
-export const ApiKeyName = type('string >= 1').and(type('string <= 80'))
+/** Longest name the API accepts. The grant link clips to it too, so both agree. */
+export const API_KEY_NAME_MAX_LENGTH = 80
+
+export const ApiKeyName = type('string >= 1').and(type(`string <= ${API_KEY_NAME_MAX_LENGTH}` as const))
 
 /**
  * A personal key. It belongs to the signed-in user, which is why there is no owner field: every
