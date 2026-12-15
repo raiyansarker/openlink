@@ -47,6 +47,7 @@ const ROLE_LABEL: Record<KeyWorkspace['role'], string> = {
 }
 
 const LOGO_URL = chrome.runtime.getURL('images/icon-48.png')
+const VERSION = chrome.runtime.getManifest().version
 
 export default function OptionsApp() {
   const [origin, setOrigin] = useState(DEFAULT_APP_ORIGIN)
@@ -177,23 +178,16 @@ export default function OptionsApp() {
       <VStack gap={6} hAlign="stretch" width="100%" maxWidth={480}>
         <HStack gap={3} vAlign="center" width="100%">
           <img src={LOGO_URL} alt="" width={32} height={32} />
-          <VStack gap={0} hAlign="start">
-            <Heading level={1}>OpenLink</Heading>
-            <Text type="supporting" color="secondary">
-              Shorten the page you are on, with a key that acts as you.
-            </Text>
-          </VStack>
+          <Heading level={1}>OpenLink</Heading>
+          <StackItem size="fill" />
+          <Text type="supporting" size="sm" color="secondary">
+            {VERSION}
+          </Text>
         </HStack>
 
         <Block>
           <VStack gap={3} hAlign="stretch">
-            <VStack gap={1} hAlign="start">
-              <Heading level={2}>Connection</Heading>
-              <Text type="supporting" color="secondary">
-                A personal API key acts as you — never the browser's sign-in session — so it reaches the
-                workspaces you belong to, and narrows the moment your access does.
-              </Text>
-            </VStack>
+            <Heading level={2}>Connection</Heading>
 
             {connectedKey && (
               <VStack gap={2} hAlign="stretch">
@@ -233,7 +227,6 @@ export default function OptionsApp() {
                     value={origin}
                     onChange={setOrigin}
                     width="100%"
-                    description="olnk.tech by default. Change it for a self-hosted install."
                   />
                   {appOrigin !== DEFAULT_APP_ORIGIN && (
                     <Button variant="ghost" size="sm" label="Use olnk.tech instead" onClick={() => void useHostedApp()} />
@@ -242,14 +235,13 @@ export default function OptionsApp() {
 
                 <VStack gap={1} hAlign="stretch">
                   <TextInput
-                    label={connectedKey ? 'Replace with another key' : 'Personal API key'}
+                    label={connectedKey ? 'New key' : 'Personal API key'}
                     type="password"
                     placeholder="sk_…"
                     value={apiKey}
                     onChange={setApiKey}
                     width="100%"
                     {...(connectedKey ? { isOptional: true } : { isRequired: true })}
-                    description="Create one with the link below — it asks for exactly the permissions the extension uses."
                   />
                   {appOrigin && (
                     <Link href={extensionKeyRequestUrl(appOrigin)} isExternalLink type="supporting">
@@ -278,14 +270,7 @@ export default function OptionsApp() {
         {workspaces.length > 0 && (
           <Block>
             <VStack gap={3} hAlign="stretch">
-              <VStack gap={1} hAlign="start">
-                <Heading level={2}>Workspaces</Heading>
-                <Text type="supporting" color="secondary">
-                  {workspaces.length === 1
-                    ? 'The one workspace this key reaches.'
-                    : 'Select the one the panel opens on.'}
-                </Text>
-              </VStack>
+              <Heading level={2}>Workspaces</Heading>
 
               {/* One box, one row per workspace: the letters down the left are the only decoration,
                   and the check says which row the panel will open on. */}
@@ -377,7 +362,7 @@ export default function OptionsApp() {
             <VStack gap={0} hAlign="start">
               <Heading level={2}>Shortcut</Heading>
               <Text type="supporting" color="secondary">
-                {shortcut ? `${shortcut} · ` : 'No shortcut set · '}right-click any page
+                {shortcut || 'Not set'}
               </Text>
             </VStack>
             <Button
