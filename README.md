@@ -52,16 +52,30 @@ The web app listens on **port 3000**. Sign up, then create your first workspace.
 right-click menu. It is a **key-only client**: it talks to the app with a personal API key and never
 reads your cookies, so it works without being signed in and only ever reaches what that key reaches.
 
+Two ways in: **download a release**, or build it yourself. Nothing needs to be compiled to use it.
+
+**Download** — from [Releases](https://github.com/raiyansarker/openlink/releases?q=extension), take
+`openlink-<version>-chromium.zip` for Chrome, Edge and Brave, or `openlink-<version>-firefox.zip` for
+Firefox, and unzip it somewhere permanent.
+
+**Build** —
+
 ```sh
 bun install
-bun run --cwd apps/extension build           # → apps/extension/dist/chromium
-bun run --cwd apps/extension build:firefox   # → apps/extension/dist/firefox
+bun run --cwd apps/extension package          # → dist/openlink-<version>-chromium.zip
+bun run --cwd apps/extension package:firefox  # → dist/openlink-<version>-firefox.zip
 ```
 
-| Browser | Install the build |
+Either way you end up with a folder holding `manifest.json`, and the browser loads the extension from
+that folder — delete it and the extension is gone. Point the browser at it:
+
+| Browser | Load it |
 |---|---|
-| Chrome, Edge, Brave | Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, pick `apps/extension/dist/chromium` |
-| Firefox | Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on…**, pick `apps/extension/dist/firefox/manifest.json` |
+| Chrome, Edge, Brave | `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → pick that folder |
+| Firefox | `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → pick `manifest.json` inside it |
+
+Neither browser ships this in its store yet, so both routes are "load unpacked": Chrome will not
+auto-update, and Firefox drops the extension when it closes unless the build is signed.
 
 Then open the extension's **Options** and connect a personal key: the page links to the app's
 `/grant` route, which asks for exactly the five scopes the extension uses. It defaults to
