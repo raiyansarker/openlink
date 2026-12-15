@@ -39,22 +39,34 @@ describe('buildDomainOptions', () => {
     })
   })
 
-  test('domains still finishing DNS setup are kept, disabled, in their own group', () => {
+  test('domains still finishing DNS setup sit in the same group, disabled, after the ready ones', () => {
     const options = buildDomainOptions(
       [domain('pending.acme.com', 'pending'), domain('ready.acme.com', 'active')],
       'go.acme.test',
     )
 
-    expect(titles(options)).toEqual(['Custom domains', 'Needs DNS setup', 'Default'])
-    expect(options[1]).toMatchObject({
+    expect(titles(options)).toEqual(['Custom domains', 'Default'])
+    expect(options[0]).toMatchObject({
       type: 'section',
       options: [
+        { value: 'id-ready.acme.com', label: 'ready.acme.com', disabled: false },
         {
           value: 'id-pending.acme.com',
+          label: 'pending.acme.com',
           description: 'Finish DNS setup to use this domain',
           disabled: true,
         },
       ],
+    })
+  })
+
+  test('a workspace whose domains are all mid-setup still lists them, disabled', () => {
+    const options = buildDomainOptions([domain('pending.acme.com', 'verifying')], 'go.acme.test')
+
+    expect(titles(options)).toEqual(['Custom domains', 'Default'])
+    expect(options[0]).toMatchObject({
+      type: 'section',
+      options: [{ value: 'id-pending.acme.com', disabled: true }],
     })
   })
 

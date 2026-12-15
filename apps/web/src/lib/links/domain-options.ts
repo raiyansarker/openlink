@@ -45,10 +45,10 @@ function customDomainOption(domain: DomainLike): SelectorOptionData {
 }
 
 /**
- * Options for the create-link domain picker. Custom domains come first, in two
- * groups: the ones that are ready, then the ones still finishing DNS setup; the
- * app's own host stays last. A workspace with no custom domains gets the app's
- * host alone, with no headings to separate anything.
+ * Options for the create-link domain picker. Every custom domain sits in one
+ * group, the ready ones first and the ones still finishing DNS setup after them
+ * (disabled); the app's own host stays last. A workspace with no custom domains
+ * gets the app's host alone, with no headings to separate anything.
  */
 export function buildDomainOptions(
   domains: readonly DomainLike[],
@@ -59,25 +59,16 @@ export function buildDomainOptions(
   const ready = readyDomains(domains)
   const pending = domains.filter((d) => d.readiness !== 'active')
 
-  const options: SelectorOptionType[] = []
-  if (ready.length > 0) {
-    options.push({
+  return [
+    {
       type: 'section',
       title: 'Custom domains',
-      options: ready.map(customDomainOption),
-    })
-  }
-  if (pending.length > 0) {
-    options.push({
+      options: [...ready, ...pending].map(customDomainOption),
+    },
+    {
       type: 'section',
-      title: 'Needs DNS setup',
-      options: pending.map(customDomainOption),
-    })
-  }
-  options.push({
-    type: 'section',
-    title: 'Default',
-    options: [appHostOption(appHost)],
-  })
-  return options
+      title: 'Default',
+      options: [appHostOption(appHost)],
+    },
+  ]
 }
