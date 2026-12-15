@@ -13,6 +13,7 @@ import FormSection, { FieldRow } from '#/components/create-link/FormSection'
 import FolderPicker from '#/components/links/FolderPicker'
 import { useOrganization } from '#/contexts/OrganizationContext'
 import { ShortUrl } from '#/lib/links/short-url'
+import { buildDomainOptions, DEFAULT_DOMAIN_VALUE } from '#/lib/links/domain-options'
 import { generateSlug, MIN_PASSWORD_LENGTH, normalizeUrl } from '#/lib/links/create-link'
 import { DraftTextArea, DraftTextInput } from '#/components/create-link/form/fields'
 import {
@@ -23,8 +24,6 @@ import {
   useShortUrl,
 } from '#/components/create-link/form/LinkFormContext'
 import { hostOf } from '#/components/create-link/form/derive'
-
-const DEFAULT_DOMAIN_VALUE = '__default__'
 
 export const DestinationSection = memo(function DestinationSection() {
   return (
@@ -55,23 +54,9 @@ const ShortLinkInput = memo(function ShortLinkInput() {
   const status = useFieldStatus('slug')
   const shortUrl = useShortUrl()
 
+  // Custom domains first, the app's own host last; sections only when there's something to split.
   const domainOptions = useMemo(
-    () => [
-      {
-        value: DEFAULT_DOMAIN_VALUE,
-        label: ShortUrl.appHost() || 'This app',
-        description: 'Served by this app',
-      },
-      ...domains.map((d) => ({
-        value: d.id,
-        label: d.hostname,
-        description:
-          d.readiness === 'active'
-            ? 'Custom domain'
-            : 'Finish DNS setup to use this domain',
-        disabled: d.readiness !== 'active',
-      })),
-    ],
+    () => buildDomainOptions(domains, ShortUrl.appHost()),
     [domains],
   )
 
