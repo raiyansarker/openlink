@@ -51,6 +51,7 @@ The web app listens on **port 3000**. Sign up, then create your first workspace.
 ```
 openlink/
 ├── apps/
+│   ├── extension/           # Browser extension for Chrome and Firefox (a key-only client)
 │   └── web/                 # TanStack Start app on Cloudflare Workers (API + app shell)
 └── packages/
     ├── contracts/           # oRPC OpenAPI contract + ArkType schemas (shared with clients)
@@ -195,7 +196,10 @@ the page applies the same scope and role ceiling the server enforces, so a link 
 key wider than the person accepting it. The create dialog offers the same link for whatever is in
 the form ("Copy request link"). `parseApiKeyGrant` and `buildApiKeyGrantLink` in
 `packages/contracts/src/api-keys/grant-link.ts` are the one implementation both sides use. Without a
-`scopes` parameter a link opens an explanation instead of a form.
+`scopes` parameter a link opens an explanation instead of a form. The browser extension hands out one
+of these: its connect page and its empty panels build the link with `buildApiKeyGrantLink` for the
+five scopes the panels exercise, so a person creates exactly the key the extension needs and still
+picks the workspaces it may reach.
 
 The link is read **on the server**, in the route's loader (`lib/apikeys/grant-page-fn.ts`): it parses
 the query string and loads the caller's workspaces in one server function, so the first paint is the
@@ -210,7 +214,11 @@ itself — everything personal (`/me/*`) stays cookie-only — and it mints noth
 no reach from it. A personal key follows its owner's live membership: leave a workspace and it drops
 out of the list; a workspace key reports exactly its own workspace, admin-equivalent and never the
 owner. It exists because a key-only client has no cookie to read and no other way to learn any of
-this: `/organizations` is cookie-only, and `/api-keys` refuses keys outright.
+this: `/organizations` is cookie-only, and `/api-keys` refuses keys outright. The browser extension
+(`apps/extension`) lives on it: connect a **personal** key, and the panel offers exactly the workspaces
+that key reaches, greying out link creation where `canCreateLinks` is false. It talks to
+`https://olnk.tech` unless a self-hosted URL is saved, so a fresh install only needs the key. Install
+and connect it as described in [`apps/extension/README.md`](apps/extension/README.md).
 
 **Other settings.** Secrets start with `sk_`; only a hash is stored, and the list shows the first
 nine characters (`start`). Names are required, up to 80 characters. The plugin's per-key rate limit
