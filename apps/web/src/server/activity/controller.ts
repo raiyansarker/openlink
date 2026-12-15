@@ -7,7 +7,7 @@ import { listActivity } from './service'
 
 export const activityController = {
   listActivity: os.activity.listActivity.effect(function* ({ input }) {
-    const { membership } = yield* requireOrgMemberEffect(input.params.organizationId)
+    const { membership } = yield* requireOrgMemberEffect(input.params.organizationId, 'activity:read')
     const { items, nextCursor } = yield* listActivity({
       organizationId: input.params.organizationId,
       ...input.query,

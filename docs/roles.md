@@ -5,16 +5,22 @@ reference for **what each role can do**: both what the API enforces on every
 request and what the UI shows (or hides) for each role.
 
 - **Owner** — full control, including destructive, workspace-level actions
-- **Admin** — manages the workspace (settings, members, domains, API keys); cannot touch owners or other admins
+- **Admin** — manages the workspace (settings, members, domains, workspace API keys); cannot touch owners or other admins
 - **Member** — creates and edits links and folders; read-only on workspace settings
 - **Viewer** — read-only everywhere
 
-Two kinds of callers share these rules:
+Three kinds of callers share these rules:
 
 - **Human sessions** (cookie via Better Auth) — the dashboard's signed-in users
-- **API keys** (`Authorization: Bearer sk_…`) — machine callers that carry one
-  org role themselves. They behave like a member of that rank, except they can
-  never manage API keys and are never the owner.
+- **Personal keys** (`Authorization: Bearer sk_…`) — belong to a user and act
+  as them, in the workspaces they were granted, but capped by the scopes they
+  were issued and by what their owner can do *at that moment*
+- **Workspace keys** — belong to a workspace, act as the workspace itself
+  (admin-equivalent, never owner), and outlive whoever created them
+
+Neither kind of key carries a role of its own. A key is a **set of scopes**, and
+its effective permission is the intersection of those scopes, its owner's live
+permission, and the workspaces it was granted. See "API keys" in the README.
 
 The role enum lives in one place in the database
 (`packages/db/src/schema/orgs.ts`) and is mirrored by the API contract. All
@@ -26,32 +32,41 @@ permission **logic** lives in one pure module:
 | Server re-export | `apps/web/src/server/org/permissions.ts` |
 | UI hook | `apps/web/src/hooks/use-permissions.ts` |
 | Client types (`Role`, `AssignableRole`) | `apps/web/src/lib/api/types.ts` |
+| Scope vocabulary + rank map | `packages/contracts/src/api-keys/schema.ts`, `apps/web/src/server/auth/api-keys.ts` |
 
 ## The matrix
 
 Reads are allowed for every member — including viewers — unless noted. Roles
-to the right of a ✅ inherit everything to their left in the same row.
+to the right of a ✅ inherit everything to its left in the same row.
+
+The last column names the **scope** a key needs. A key also needs its owner to
+hold that rank, so a `viewer`'s key with `links:write` still gets a 403.
 
 ### API truth (enforced per request)
 
-| Capability | Viewer | Member | Admin | Owner | API key |
-|---|---|---|---|---|---|
-| Read links, folders, domains, analytics, activity, member list | ✅ | ✅ | ✅ | ✅ | ✅ (its org) |
-| See IP addresses in activity / link history | — | — | ✅ | ✅ | per rank |
-| Create / edit / delete links and folders | — | ✅ | ✅ | ✅ | ✅ member+ |
-| Bulk move / delete / tag links; check framing | — | ✅ | ✅ | ✅ | ✅ member+ |
-| Save link notes, hold pages, duplicates | — | ✅ | ✅ | ✅ | ✅ member+ |
-| Add / verify / remove custom domains | — | — | ✅ | ✅ | ✅ admin+ |
-| Rename workspace, change slug / logo | — | — | ✅ | ✅ | ✅ admin+ |
-| Invite people, resend / revoke invites | — | — | ✅ | ✅ | ✅ admin+ |
-| List pending invites | — | — | ✅ | ✅ | ✅ admin+ |
-| Remove a member | self only | self only | ✅ member/viewer targets | ✅ any non-owner | per rank |
-| Change a member's role | — | — | ✅ member↔viewer only | ✅ any non-owner role | per rank |
-| Manage API keys (create / rotate / revoke) | — | — | ✅ **human only** | ✅ **human only** | never |
-| Delete workspace, transfer ownership | — | — | — | ✅ | never |
-| Personal endpoints (`/me`, devices, my invites) | ✅ | ✅ | ✅ | ✅ | rejected (401) |
+| Capability | Viewer | Member | Admin | Owner | Scope | Room for `owner` |
+|---|---|---|---|---|---|---|
+| Read workspace, member list | ✅ | ✅ | ✅ | ✅ | `workspace:read`, `members:read` | admin |
+| Read links, folders, domains, analytics, activity | ✅ | ✅ | ✅ | ✅ | `links:read`, `folders:read`, `domains:read`, `analytics:read`, `activity:read` | viewer |
+| See IP addresses in activity / link history | — | — | ✅ | ✅ | (tied to the role, not the key) | — |
+| Create / edit / delete links and folders | — | ✅ | ✅ | ✅ | `links:write`, `folders:write` | member |
+| Bulk move / delete / tag links; check framing | — | ✅ | ✅ | ✅ | `links:write` | member |
+| Add / verify / remove custom domains | — | — | ✅ | ✅ | `domains:write` | admin |
+| Rename workspace, change slug / logo | — | — | ✅ | ✅ | `workspace:write` | admin |
+| Invite people, resend / revoke invites | — | — | ✅ | ✅ | `invites:write` | admin |
+| List pending invites | — | — | ✅ | ✅ | `invites:read` | admin |
+| Remove a member | self only | self only | ✅ member/viewer targets | ✅ any non-owner | `members:write` (self-leave needs none) | admin |
+| Change a member's role | — | — | ✅ member↔viewer only | ✅ any non-owner role | `members:write` | admin |
+| Manage **workspace** keys | — | — | ✅ **human only** | ✅ **human only** | — (no scope; keys rejected) | — |
+| Manage **personal** keys | ✅ **own only** | ✅ **own only** | ✅ **own only** | ✅ **own only** | — (no scope; keys rejected) | — |
+| Delete workspace, transfer ownership | — | — | — | ✅ | — (no scope exists) | — |
+| Personal endpoints (`/me`, devices, my invites) | ✅ | ✅ | ✅ | ✅ | — (cookie only) | — |
 
-Two deep rules the role names don't tell you:
+A workspace key has no `owner` room in any row: it acts with `admin` rank at
+most, so `workspace:write` and `members:write` are reachable but deleting a
+workspace and transferring it never are.
+
+Three deep rules the role names don't tell you:
 
 - **Admins don't manage peers.** An admin can only change or remove members
   whose rank is `member` or `viewer`, and can only hand out `member`/`viewer`.
@@ -59,6 +74,9 @@ Two deep rules the role names don't tell you:
 - **Owners are untouchable.** No one can edit or remove an owner through the
   member endpoints; ownership only moves through an explicit transfer, and
   deleting a workspace is owner-only.
+- **A key never exceeds its owner.** Personal keys re-read membership on every
+  request, so demoting or removing someone weakens or kills their keys
+  immediately. That is the whole point of the personal kind.
 
 ### What the UI shows
 
@@ -72,7 +90,7 @@ bounce with an error at runtime. The general convention:
   is an owner-only action they should know exists.
 - **Direct URLs never dead-end.** `/create/link`, `/edit/link` and
   `/domains/new` redirect unauthorized roles back to their list page;
-  `/settings/integrations` and `/settings/api-keys` show an
+  `/settings/general` and `/settings/api-keys` show an
   "owners and admins only" notice.
 
 | UI surface | Viewer | Member | Admin | Owner |
@@ -84,11 +102,16 @@ bounce with an error at runtime. The general convention:
 | Members: invite, change-role, remove buttons | hidden | hidden | targets member/viewer only | all |
 | Invite role picker | — | — | member / viewer | member / viewer / admin |
 | Settings: General (name, slug, logo editing) | read-only | read-only | visible | visible |
-| Settings: API keys page | hidden from nav (notice on direct URL) | hidden | visible | visible |
+| Settings: Workspace keys page | hidden from nav (notice on direct URL) | hidden | visible | visible |
+| Settings: Personal keys page | visible | visible | visible | visible |
 | Transfer ownership / delete workspace | hidden | hidden | disabled + text | visible |
 
 Note the UI never *grants* anything: it only mirrors the API. A hidden button
 is a UX guarantee, not a security boundary — the request guards below are.
+
+The scope picker is bounded the same way: it only offers scopes the caller's own
+role in the chosen workspace already allows, and the server re-checks that on
+write (`apikeys/grant.ts`), so the dialog cannot be made to over-grant.
 
 ## Where each rule comes from
 
@@ -98,34 +121,42 @@ Every API request passes the guard chain in
 | Guard | Effect | Used for |
 |---|---|---|
 | `requirePrincipal` | auth (session or key) | everything; 401 when signed out / bad key |
-| `requireOrgMemberEffect` | any member | all reads |
-| `requireLinkWriterEffect` | `canManageLinks` | links & folders writes |
-| `requireOrgAdminEffect` | `isAdmin` | domains, workspace settings, invites, member admin actions |
-| `requireOrgAdminUserEffect` | admin human | API key management |
-| `requireOrgOwnerEffect` | owner only | delete workspace, transfer ownership |
+| `requireOrgMemberEffect(id, scope)` | membership + scope | all workspace routes; the scope both names the capability and implies the rank |
+| `requireUserPrincipal` | a person, never a key | managing personal and workspace keys |
+| `requireWorkspaceKeyManager(id)` | admin human | managing a workspace's keys |
+| `requireOrgOwnerEffect(id)` | owner human only | delete workspace, transfer ownership |
 
 Failures return oRPC errors: `401 UNAUTHORIZED` for missing/invalid
-credentials, `403 FORBIDDEN` for rank failures (with a human-readable message),
-`404 NOT_FOUND` for resources in other orgs. The full role × endpoint matrix
-is pinned by `apps/web/src/server/orpc/authorization.integration.ts`.
+credentials, `403 FORBIDDEN` for rank or scope failures (with a human-readable
+message), `404 NOT_FOUND` for resources in other orgs. The full role × endpoint
+matrix is pinned by `apps/web/src/server/orpc/authorization.integration.ts`.
+
+A key that lacks a scope is refused **before** its owner's role is even read, so
+the two failure modes stay distinguishable: `This key was not issued the …`
+scope versus `Your role does not allow this action`.
 
 ## Changing permissions
 
-1. Add or change the logic in `apps/web/src/lib/perms/permissions.ts` —
-   this file is the single source of truth for both server and UI.
-2. Update the guard that uses it in `apps/web/src/server/effect/access.ts`
-   and, for deep rules, the service-level checks (e.g. `org/members.ts`).
-3. Update both test suites so they keep mirroring each other:
+1. Add the scope to `API_KEY_SCOPES` in
+   `packages/contracts/src/api-keys/schema.ts`, and its minimum role to
+   `SCOPE_MIN_ROLE` in `apps/web/src/server/auth/api-keys.ts`.
+2. Pass it at the route's guard call site — `requireOrgMemberEffect(id, 'x:y')`
+   — so the requirement is visible where it is enforced and greppable across
+   the API.
+3. For role logic that is not about a key scope, change
+   `apps/web/src/lib/perms/permissions.ts` and update the guard that uses it.
+4. Update both test suites so they keep mirroring each other:
    - `apps/web/src/lib/perms/permissions.test.ts` (pure predicates)
    - `apps/web/src/server/org/permissions.test.ts` (server re-exports)
    - `apps/web/src/server/orpc/authorization.integration.ts` (HTTP matrix)
-4. Gate new UI with `usePermissions()` (`apps/web/src/hooks/use-permissions.ts`)
+5. Gate new UI with `usePermissions()` (`apps/web/src/hooks/use-permissions.ts`)
    rather than inline role comparisons; pick hide or disable per the
    conventions above.
-5. Update this document's matrix to match.
+6. Update this document's matrix to match.
 
 Adding a fifth role starts the same way — add it to `WORKSPACE_ROLES` in
 `lib/perms/permissions.ts`. `usePermissions` deliberately assigns
 `activeOrg.role` to `WorkspaceRole` without a cast, so a role added to the
 database but not to the predicates **fails the type check** instead of
-silently mis-ranking.
+silently mis-ranking. `ROLE_RANK` in `auth/api-keys.ts` is derived from the same
+list, so the scope ceilings follow automatically.

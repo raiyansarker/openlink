@@ -1,46 +1,68 @@
 import { useState } from 'react'
 import { AlertDialog } from '@astryxdesign/core/AlertDialog'
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu'
+import type { DropdownMenuOption } from '@astryxdesign/core/DropdownMenu'
 import { IconButton } from '@astryxdesign/core/IconButton'
 import { MoreHorizontalIcon } from '#/components/icons/IcnMcp'
-import type { ApiKey } from '#/lib/api/types'
-import type { Role } from '#/lib/api/types'
-import ChangeApiKeyRoleDialog from '#/components/settings/ChangeApiKeyRoleDialog'
+import ChangeApiKeyScopesDialog from '#/components/settings/ChangeApiKeyScopesDialog'
+import ChangeApiKeyWorkspacesDialog from '#/components/settings/ChangeApiKeyWorkspacesDialog'
+import type { WorkspaceChoice } from '#/components/settings/ChangeApiKeyWorkspacesDialog'
+import type { ScopedApiKey } from '#/components/settings/api-key-scopes'
+import type { ApiKeyScope } from '@openlink/contracts'
+
+/** Personal keys reach a chosen set of workspaces; workspace keys do not. */
+type ApiKeyWorkspacesMenu = {
+  selected: string[]
+  options: WorkspaceChoice[]
+  onChange: (keyId: string, workspaces: string[]) => void
+}
 
 type ApiKeyRowMenuProps = {
-  apiKey: ApiKey
-  onChangeRole: (keyId: string, role: Role) => void
+  apiKey: ScopedApiKey
+  onChangeScopes: (keyId: string, scopes: ApiKeyScope[]) => void
   /** Replaces the key. The new secret is shown by the parent, since this row goes away with the old key. */
   onRotate: (keyId: string) => void
   onRevoke: (keyId: string) => void
+  workspaces?: ApiKeyWorkspacesMenu
 }
 
 export default function ApiKeyRowMenu({
   apiKey,
-  onChangeRole,
+  onChangeScopes,
   onRotate,
   onRevoke,
+  workspaces,
 }: ApiKeyRowMenuProps) {
-  const [roleDialogOpen, setRoleDialogOpen] = useState(false)
+  const [scopesDialogOpen, setScopesDialogOpen] = useState(false)
+  const [workspacesDialogOpen, setWorkspacesDialogOpen] = useState(false)
   const [revokeAlertOpen, setRevokeAlertOpen] = useState(false)
   const [rotateAlertOpen, setRotateAlertOpen] = useState(false)
 
-  const items = [
+  const items: DropdownMenuOption[] = [
     {
-      id: 'change-role',
-      label: 'Change role',
-      onClick: () => setRoleDialogOpen(true),
+      id: 'change-scopes',
+      label: 'Change scopes',
+      onClick: () => setScopesDialogOpen(true),
     },
+    ...(workspaces
+      ? [
+          {
+            id: 'change-workspaces',
+            label: 'Change workspaces',
+            onClick: () => setWorkspacesDialogOpen(true),
+          },
+        ]
+      : []),
     {
       id: 'rotate',
       label: 'Rotate key',
       onClick: () => setRotateAlertOpen(true),
     },
-    { type: 'divider' as const },
+    { type: 'divider' },
     {
       id: 'revoke',
       label: 'Revoke key',
-      variant: 'destructive' as const,
+      variant: 'destructive',
       onClick: () => setRevokeAlertOpen(true),
     },
   ]
@@ -75,12 +97,23 @@ export default function ApiKeyRowMenu({
         )}
         items={items}
       />
-      <ChangeApiKeyRoleDialog
+      <ChangeApiKeyScopesDialog
         apiKey={apiKey}
-        isOpen={roleDialogOpen}
-        onOpenChange={setRoleDialogOpen}
-        onConfirm={onChangeRole}
+        isOpen={scopesDialogOpen}
+        onOpenChange={setScopesDialogOpen}
+        onConfirm={onChangeScopes}
       />
+      {workspaces ? (
+        <ChangeApiKeyWorkspacesDialog
+          keyId={apiKey.id}
+          keyName={apiKey.name}
+          selected={workspaces.selected}
+          options={workspaces.options}
+          isOpen={workspacesDialogOpen}
+          onOpenChange={setWorkspacesDialogOpen}
+          onConfirm={workspaces.onChange}
+        />
+      ) : null}
       <AlertDialog
         isOpen={rotateAlertOpen}
         onOpenChange={setRotateAlertOpen}

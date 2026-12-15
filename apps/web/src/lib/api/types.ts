@@ -32,7 +32,10 @@ export type Member = Outputs['organizations']['listMembers']['items'][number]
 export type PendingInvite = Outputs['organizations']['listOrganizationInvites']['items'][number]
 export type MyInvite = Outputs['account']['listMyInvites']['items'][number]
 
+/** A workspace key: owned by one workspace, reached only through that workspace's settings. */
 export type ApiKey = Outputs['apiKeys']['listApiKeys']['items'][number]
+/** A personal key: owned by the signed-in user, reaching the workspaces it names. */
+export type PersonalApiKey = Outputs['apiKeys']['listPersonalApiKeys']['items'][number]
 export type DeviceSession = Outputs['account']['listDeviceSessions']['items'][number]
 
 export type ActivityEvent = Outputs['activity']['listActivity']['items'][number]

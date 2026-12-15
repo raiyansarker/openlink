@@ -43,7 +43,8 @@ const DEFINITIONS = {
   'invite.declined': { group: 'members', label: 'Invite declined', description: 'Someone turns down an invite' },
   'invite.resent': { group: 'members', label: 'Invite resent', description: 'A pending invite is sent again, with a new expiry' },
   'apikey.created': { group: 'developers', label: 'API key created', description: 'A new API key is made' },
-  'apikey.role_changed': { group: 'developers', label: 'API key role changed', description: 'An API key gets a different role' },
+  'apikey.scopes_changed': { group: 'developers', label: 'API key scopes changed', description: 'An API key gains or loses scopes' },
+  'apikey.rotated': { group: 'developers', label: 'API key rotated', description: 'An API key is replaced with a new secret' },
   'apikey.revoked': { group: 'developers', label: 'API key revoked', description: 'An API key stops working' },
   'workspace.updated': { group: 'workspace', label: 'Workspace updated', description: 'The name, URL or logo changes' },
   'workspace.ownership_transferred': {

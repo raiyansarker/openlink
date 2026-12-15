@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 
 import { toFolderDto } from '#/server/api/serializers'
-import { requireLinkWriterEffect, requireOrgMemberEffect } from '#/server/effect/access'
+import { requireOrgMemberEffect } from '#/server/effect/access'
 import { audit } from '#/server/activity/audit'
 import { os } from '#/server/orpc/implement'
 import type { ErrorFactories, MessageError } from '#/server/orpc/errors'
@@ -21,13 +21,13 @@ const onFolderNameTaken = (errors: { CONFLICT: MessageError }) => ({
 
 export const foldersController = {
   listFolders: os.folders.listFolders.effect(function* ({ input }) {
-    yield* requireOrgMemberEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'folders:read')
     const rows = yield* listFolders(input.params.organizationId)
     return { items: rows.map(toFolderDto) }
   }),
 
   createFolder: os.folders.createFolder.effect(function* ({ input, errors }) {
-    const { session } = yield* requireLinkWriterEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'folders:write')
     const row = yield* createFolder({ organizationId: input.params.organizationId, ...input.body }).pipe(
       Effect.catchTags({ ...onFolderNotFound(errors), ...onFolderRule(errors), ...onFolderNameTaken(errors) }),
     )
@@ -40,7 +40,7 @@ export const foldersController = {
   }),
 
   updateFolder: os.folders.updateFolder.effect(function* ({ input, errors }) {
-    const { session } = yield* requireLinkWriterEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'folders:write')
     const row = yield* updateFolder({
       organizationId: input.params.organizationId,
       folderId: input.params.folderId,
@@ -55,7 +55,7 @@ export const foldersController = {
   }),
 
   deleteFolder: os.folders.deleteFolder.effect(function* ({ input, errors }) {
-    const { session } = yield* requireLinkWriterEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'folders:write')
     const deleted = yield* deleteFolder({
       organizationId: input.params.organizationId,
       folderId: input.params.folderId,

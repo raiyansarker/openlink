@@ -6,6 +6,7 @@ import { usePermissions } from '#/hooks/use-permissions'
 import { apiErrorMessage } from '#/lib/api/errors'
 import { orpc } from '#/lib/api/orpc'
 import { useNotify } from '#/hooks/use-notify'
+import { Badge } from '@astryxdesign/core/Badge'
 import { Button } from '@astryxdesign/core/Button'
 import { Heading } from '@astryxdesign/core/Heading'
 import { HStack } from '@astryxdesign/core/HStack'
@@ -18,13 +19,16 @@ import ApiKeyRowMenu from '#/components/settings/ApiKeyRowMenu'
 import ApiKeysIllustration from '#/components/settings/ApiKeysIllustration'
 import ApiKeySecretRevealDialog from '#/components/settings/ApiKeySecretRevealDialog'
 import CreateApiKeyDrawer from '#/components/settings/CreateApiKeyDrawer'
-import type { ApiKey, AssignableRole, Role } from '#/lib/api/types'
-import { workspaceMemberRoleLabel } from '#/lib/members/role-label'
+import type { CreateApiKeyInput } from '#/components/settings/CreateApiKeyDrawer'
+import { scopeCountLabel, scopeGroupSummary } from '#/components/settings/api-key-scopes'
+import type { ApiKey } from '#/lib/api/types'
+import type { ApiKeyScope } from '@openlink/contracts'
 
 type ApiKeyRow = ApiKey & Record<string, unknown>
 
 const API_DOCS_HREF = '/api/docs'
 
+/** A workspace key: it reaches this workspace and nothing else, so there is no workspace field. */
 export default function ApiKeysSettingsFields() {
   const { activeOrg } = useOrganization()
   const queryClient = useQueryClient()
@@ -40,8 +44,8 @@ export default function ApiKeysSettingsFields() {
   const rotateKeyMutation = useMutation(orpc.apiKeys.rotateApiKey.mutationOptions({ onSuccess: refresh }))
   const revokeKeyMutation = useMutation(orpc.apiKeys.revokeApiKey.mutationOptions({ onSuccess: refresh }))
   /** Returns the full secret, which the server never shows again. */
-  const create = async (body: { name: string; role: AssignableRole }) =>
-    (await createKey.mutateAsync({ ...input, body })).secret
+  const create = async ({ name, scopes }: CreateApiKeyInput) =>
+    (await createKey.mutateAsync({ ...input, body: { name, scopes } })).secret
   const [createOpen, setCreateOpen] = useState(false)
   const notify = useNotify()
   /** The new secret after a rotation. Held here because the rotated row is replaced. */
@@ -69,13 +73,17 @@ export default function ApiKeysSettingsFields() {
     [run, organizationId],
   )
 
-  const changeKeyRole = useCallback(
-    (keyId: string, role: Role) => {
-      if (role === 'owner') return
-      void run(() => updateKey.mutateAsync({ params: { organizationId, keyId }, body: { role } })).catch(() => {})
+  /** Scopes are the whole grant on a workspace key, so a change replaces them in place. */
+  const changeKeyScopes = useCallback(
+    (keyId: string, scopes: ApiKeyScope[]) => {
+      const key = apiKeys.find((item) => item.id === keyId)
+      if (!key) return
+      void run(() =>
+        updateKey.mutateAsync({ params: { organizationId, keyId }, body: { name: key.name, scopes } }),
+      ).catch(() => {})
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [run, organizationId],
+    [run, organizationId, apiKeys],
   )
 
   const rotateKey = useCallback(
@@ -103,13 +111,16 @@ export default function ApiKeysSettingsFields() {
         ),
       },
       {
-        key: 'role',
-        header: 'Role',
-        width: proportional(0.8, { minWidth: 100 }),
+        key: 'scopes',
+        header: 'Scopes',
+        width: proportional(1.4, { minWidth: 140 }),
         renderCell: (row) => (
-          <Text type="supporting" color="secondary">
-            {workspaceMemberRoleLabel(row.role)}
-          </Text>
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <Badge variant="neutral" label={scopeCountLabel(row.scopes.length)} />
+            <Text type="supporting" color="secondary" maxLines={2}>
+              {scopeGroupSummary(row.scopes)}
+            </Text>
+          </HStack>
         ),
       },
       {
@@ -120,14 +131,14 @@ export default function ApiKeysSettingsFields() {
         renderCell: (row) => (
           <ApiKeyRowMenu
             apiKey={row}
-            onChangeRole={changeKeyRole}
+            onChangeScopes={changeKeyScopes}
             onRotate={rotateKey}
             onRevoke={revokeKey}
           />
         ),
       },
     ],
-    [changeKeyRole, rotateKey, revokeKey],
+    [changeKeyScopes, rotateKey, revokeKey],
   )
 
   return (
@@ -140,9 +151,9 @@ export default function ApiKeysSettingsFields() {
         wrap="wrap"
       >
         <VStack gap={1} hAlign="start">
-          <Heading level={1}>API keys</Heading>
+          <Heading level={1}>Workspace keys</Heading>
           <Text type="supporting" color="secondary">
-            Authenticate scripts and integrations with a workspace role.
+            Authenticate scripts and integrations with scoped access to this workspace.
           </Text>
         </VStack>
         <Button
@@ -156,14 +167,14 @@ export default function ApiKeysSettingsFields() {
       </HStack>
 
       {!canManage ? (
-        <Text type="supporting" color="secondary" role="status">
-          Only workspace owners and admins can view and manage API keys.
+        <Text type="supporting" color="secondary">
+          Only workspace owners and admins can view and manage workspace keys.
         </Text>
       ) : null}
-      {canManage && query.isPending ? <SettingsSkeleton variant="rows" count={3} label="Loading API keys…" /> : null}
+      {canManage && query.isPending ? <SettingsSkeleton variant="rows" count={3} label="Loading workspace keys…" /> : null}
       {canManage && query.isError ? (
-        <VStack gap={2} hAlign="start" role="alert">
-          <Text>{apiErrorMessage(query.error, 'Could not load API keys.')}</Text>
+        <VStack gap={2} hAlign="start" aria-live="polite">
+          <Text>{apiErrorMessage(query.error, 'Could not load workspace keys.')}</Text>
           <Button size="sm" variant="secondary" label="Try again" onClick={() => void query.refetch()} />
         </VStack>
       ) : null}
@@ -174,7 +185,7 @@ export default function ApiKeysSettingsFields() {
           <Button
             variant="secondary"
             size="sm"
-            label="Create API key"
+            label="Create key"
             icon={<PlusIcon size={14} style={{ display: 'flex' }} />}
             onClick={() => setCreateOpen(true)}
           />
@@ -197,7 +208,7 @@ export default function ApiKeysSettingsFields() {
           <VStack gap={3} hAlign="center" width="100%" paddingBlock={8}>
             <ApiKeysIllustration width={180} />
             <VStack gap={1} hAlign="center">
-              <Text weight="semibold">No API keys yet</Text>
+              <Text weight="semibold">No workspace keys yet</Text>
               <Text type="supporting" color="secondary" justify="center">
                 Create a key to call the OpenLink API from scripts or integrations.
               </Text>
@@ -220,10 +231,7 @@ export default function ApiKeysSettingsFields() {
       <CreateApiKeyDrawer
         isOpen={createOpen}
         onOpenChange={setCreateOpen}
-        onCreate={(input) => {
-          if (input.role === 'owner') return Promise.reject(new Error('Keys cannot be owners.'))
-          return run(() => create({ name: input.name, role: input.role as AssignableRole }))
-        }}
+        onCreate={create}
       />
     </VStack>
   )

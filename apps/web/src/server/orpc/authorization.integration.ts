@@ -1,11 +1,14 @@
 // @ts-ignore -- Bun provides this API at runtime; the web app has no Bun test typings.
 import { beforeEach, describe, expect, mock, test } from 'bun:test'
+import { API_KEY_SCOPES } from '@openlink/contracts'
 import type { customDomain, link } from '@openlink/db/schema'
 import { Context, Effect } from 'effect'
+import type { ApiKeyRecord } from '../apikeys/service'
 import type { WorkerBindings } from '../env'
 import { Bindings } from '../effect/services/bindings'
 import { EmailDispatch } from '../email/dispatch'
 import type { OrganizationRole } from '../org/permissions'
+import type { ApiKeyPrincipal } from '../effect/principal'
 
 // Explicitly launched by authorization.test.ts, not discovered by `bun test src`.
 // Keep the real router, contracts, serializers, permissions and Effect error wrapper.
@@ -65,14 +68,30 @@ const deleteLinks = mock((_input: unknown) => Effect.succeed(2))
 const activityRow = { id: 'evt-1', organizationId: org.id, actorType: 'member' as const, actorUserId: 'user-1', actorLabel: 'Ada', action: 'link.created', category: 'links' as const, targetType: 'link', targetId: 'link-1', targetLabel: 'hello', source: 'dashboard' as const, detailsJson: JSON.stringify({ changes: [{ label: 'Title', from: '—', to: 'Hi' }] }), ipAddress: '203.0.113.9', createdAt: now }
 const listActivity = mock((_input: unknown) => Effect.succeed({ items: [activityRow], nextCursor: undefined as string | undefined }))
 const audit = mock((_session: unknown, _event: unknown) => Effect.void)
-const keyRow = { id: 'key-1', organizationId: org.id, name: 'CI deploy', prefix: 'sk_8f3a', role: 'member' as const, createdAt: now, lastUsedAt: null }
-let keyPrincipal: { id: string; organizationId: string; role: 'admin' | 'member' | 'viewer'; name: string } | null = null
+const workspaceKeyRow: ApiKeyRecord = { id: 'key-1', kind: 'workspace', ownerId: org.id, name: 'CI deploy', prefix: 'sk_8f3a', scopes: ['links:read', 'links:write'], workspaces: [org.id], createdAt: now, lastUsedAt: null }
+const personalKeyRow: ApiKeyRecord = { id: 'pkey-1', kind: 'user', ownerId: 'user-1', name: 'Laptop', prefix: 'sk_1a2b', scopes: ['links:read'], workspaces: [org.id], createdAt: now, lastUsedAt: null }
+let keyPrincipal: ApiKeyPrincipal | null = null
 const authenticateApiKey = mock((_secret: string) => Effect.succeed(keyPrincipal))
-const listApiKeys = mock((_organizationId: string) => Effect.succeed([keyRow]))
-const createApiKey = mock((input: { name: string; role: 'admin' | 'member' | 'viewer' }) => Effect.succeed({ row: { ...keyRow, ...input }, secret: 'sk_secret-value' }))
-const updateApiKeyRole = mock((input: { role: 'admin' | 'member' | 'viewer' }) => Effect.succeed({ row: { ...keyRow, role: input.role }, previousRole: 'member' as const }))
-const rotateApiKey = mock((_input: { keyId: string }) => Effect.succeed({ row: { ...keyRow, id: 'key-2' }, secret: 'sk_rotated-value', previous: keyRow }))
-const revokeApiKey = mock((_organizationId: string, _keyId: string) => Effect.succeed(keyRow))
+const loadKeyOwner = mock((userId: string) =>
+  Effect.succeed(userId === 'user-1' ? { id: 'user-1', name: 'Ada', email: 'user@example.com' } : null),
+)
+const listWorkspaceKeys = mock((_organizationId: string) => Effect.succeed([workspaceKeyRow]))
+const listPersonalKeys = mock(() => Effect.succeed([personalKeyRow]))
+const keyRowFor = (kind: 'user' | 'workspace') => (kind === 'workspace' ? workspaceKeyRow : personalKeyRow)
+const createApiKeyRecord = mock((input: { kind: 'user' | 'workspace'; ownerId: string; name: string; grant: { scopes: string[]; workspaces: string[] }; createdByUserId: string }) =>
+  Effect.succeed({
+    row: { ...keyRowFor(input.kind), kind: input.kind, ownerId: input.ownerId, name: input.name, scopes: input.grant.scopes as never, workspaces: input.grant.workspaces },
+    secret: 'sk_secret-value',
+  }))
+const updateApiKeyRecord = mock((_keyId: string, expected: { kind: 'user' | 'workspace' }, next: { name: string; grant: { scopes: string[]; workspaces: string[] } }) =>
+  Effect.succeed({
+    row: { ...keyRowFor(expected.kind), name: next.name, scopes: next.grant.scopes as never, workspaces: next.grant.workspaces },
+    previous: keyRowFor(expected.kind),
+  }))
+const rotateApiKeyRecord = mock((_keyId: string, expected: { kind: 'user' | 'workspace' }) =>
+  Effect.succeed({ row: { ...keyRowFor(expected.kind), id: 'key-2' }, secret: 'sk_rotated-value', previous: keyRowFor(expected.kind) }))
+const revokeApiKeyRecord = mock((_keyId: string, expected: { kind: 'user' | 'workspace' }) => Effect.succeed(keyRowFor(expected.kind)))
+const deleteWorkspaceApiKeys = mock((_organizationId: string) => Effect.void)
 const deviceRow = { id: 'sess-current', ipAddress: '203.0.113.7', userAgent: 'UA', city: 'Dhaka', country: 'BD', latitude: 23.8, longitude: 90.4, signInMethod: 'github', createdAt: now, updatedAt: now, expiresAt: now }
 const listDeviceSessions = mock((_userId: string) => Effect.succeed([deviceRow, { ...deviceRow, id: 'sess-laptop', city: null, latitude: null, longitude: null }]))
 const revokeDeviceSession = mock((_input: unknown) => Effect.void)
@@ -145,8 +164,10 @@ const summarizeTarget = mock((_input: unknown) =>
 mock.module('#/server/activity/service', () => ({ listActivity, summarizeTarget }))
 mock.module('#/server/activity/audit', () => ({ audit }))
 mock.module('#/server/apikeys/service', () => ({
-  authenticateApiKey, listApiKeys, createApiKey, updateApiKeyRole, rotateApiKey, revokeApiKey,
+  authenticateApiKey, listPersonalKeys, listWorkspaceKeys, createApiKeyRecord,
+  updateApiKeyRecord, rotateApiKeyRecord, revokeApiKeyRecord, deleteWorkspaceApiKeys,
 }))
+mock.module('#/server/apikeys/owner', () => ({ loadKeyOwner }))
 const updateProfile = mock((_userId: string, _input: unknown) => Effect.succeed({ name: 'User', imageUrl: '/api/media/avatars/user-1/new.webp' as string | null }))
 mock.module('#/server/account/profile', () => ({ Profile: { update: updateProfile } }))
 const sendInviteAcceptedEmail = mock((_input: unknown) => Effect.void)
@@ -206,14 +227,16 @@ const sideEffects = [
   updateMemberRole, removeMember, transferOwnership, updateOrganization, deleteOrganization,
   revokeInvite, resendInvite, createFolder, updateFolder, deleteFolder,
   moveLinks, addTagsToLinks, deleteLinks,
-  createApiKey, updateApiKeyRole, rotateApiKey, revokeApiKey, revokeDeviceSession, revokeOtherDeviceSessions,
+  createApiKeyRecord, updateApiKeyRecord, rotateApiKeyRecord, revokeApiKeyRecord, deleteWorkspaceApiKeys,
+  revokeDeviceSession, revokeOtherDeviceSessions,
   acceptInviteById, declineInviteForEmail, updateProfile, storePreviewImage,
 ]
 const spies = [
   ...sideEffects, requireSession, requireOrgMembership, getDomainInOrganization,
   getOrganizationById, listOrganizationsForUser, getLinkInDomain, listLinksForDomain,
   listDomainsForOrganization, listMembers, listPendingInvites,
-  listFolders, ensureFolderInOrganization, queryOrganizationLinks, listActivity, summarizeTarget, audit, authenticateApiKey, listApiKeys, listDeviceSessions, getLinkInOrganization,
+  listFolders, ensureFolderInOrganization, queryOrganizationLinks, listActivity, summarizeTarget, audit,
+  authenticateApiKey, loadKeyOwner, listPersonalKeys, listWorkspaceKeys, listDeviceSessions, getLinkInOrganization,
   buildReport, buildSummary, frameable, listRecent, listInvitesForEmail, domainLinkCounts, domainLinkCount,
 ]
 beforeEach(() => {
@@ -304,7 +327,7 @@ const mutations = [
   },
   {
     name: 'delete organization', method: 'DELETE', path: orgPath, body: undefined,
-    status: 204, allowed: ['owner'], effects: [deleteOrganization],
+    status: 204, allowed: ['owner'], effects: [deleteOrganization, deleteWorkspaceApiKeys],
     assertWrite: () => expect(deleteOrganization).toHaveBeenCalledWith(org.id),
     response: undefined,
   },
@@ -714,159 +737,355 @@ describe('workspace link history (no domain in the path)', () => {
 })
 
 const keysPath = `${orgPath}/api-keys`
+const personalKeysPath = '/api-keys'
 
-describe('API key management', () => {
+describe('workspace API keys', () => {
   for (const actor of ['owner', 'admin', 'member', 'viewer', null] as const) {
     const permitted = actor === 'owner' || actor === 'admin'
-    test(`${actor ?? 'non-member'} ${permitted ? 'can' : 'cannot'} manage keys`, async () => {
+    test(`${actor ?? 'non-member'} ${permitted ? 'can' : 'cannot'} manage workspace keys`, async () => {
       role = actor
       const list = await request('GET', keysPath)
-      const create = await request('POST', keysPath, { name: 'CI', role: 'member' })
-      const update = await request('PATCH', `${keysPath}/key-1`, { role: 'viewer' })
+      const create = await request('POST', keysPath, { name: 'CI', scopes: ['links:read'] })
+      const update = await request('PATCH', `${keysPath}/key-1`, { name: 'CI', scopes: ['links:read'] })
       const revoke = await request('DELETE', `${keysPath}/key-1`)
       expect([list.status, create.status, update.status, revoke.status]).toEqual(
         permitted ? [200, 201, 200, 204] : [403, 403, 403, 403],
       )
-      expect(createApiKey).toHaveBeenCalledTimes(permitted ? 1 : 0)
-      expect(revokeApiKey).toHaveBeenCalledTimes(permitted ? 1 : 0)
+      expect(createApiKeyRecord).toHaveBeenCalledTimes(permitted ? 1 : 0)
+      expect(revokeApiKeyRecord).toHaveBeenCalledTimes(permitted ? 1 : 0)
     })
   }
 
+  test('a workspace key is pinned to its own workspace', async () => {
+    role = 'admin'
+    const created = (await (await request('POST', keysPath, { name: ' CI ', scopes: ['links:read', 'links:write'] })).json()) as Record<string, unknown>
+    expect(created).toMatchObject({ secret: 'sk_secret-value', scopes: ['links:read', 'links:write'], prefix: 'sk_8f3a' })
+    expect(createApiKeyRecord).toHaveBeenCalledWith({
+      kind: 'workspace',
+      ownerId: org.id,
+      name: 'CI',
+      grant: { scopes: ['links:read', 'links:write'], workspaces: [org.id] },
+      createdByUserId: 'user-1',
+    })
+  })
+
   test('the secret is returned once on creation and never when listing', async () => {
     role = 'admin'
-    const created = await (await request('POST', keysPath, { name: ' CI ', role: 'viewer' })).json()
-    expect(created).toMatchObject({ secret: 'sk_secret-value', role: 'viewer', prefix: 'sk_8f3a' })
-    expect(createApiKey).toHaveBeenCalledWith({ organizationId: org.id, name: 'CI', role: 'viewer', createdByUserId: 'user-1' })
+    await request('POST', keysPath, { name: 'CI', scopes: ['links:read'] })
     const listed = (await (await request('GET', keysPath)).json()) as { items: Record<string, unknown>[] }
     expect(JSON.stringify(listed)).not.toContain('secret')
-    expect(JSON.stringify(listed)).not.toContain('keyHash')
     expect(listed.items[0]).toMatchObject({ id: 'key-1', lastUsedAt: null })
   })
 
-  test('owner roles and blank names are rejected', async () => {
-    role = 'owner'
-    expect((await request('POST', keysPath, { name: 'CI', role: 'owner' })).status).toBe(400)
-    expect((await request('POST', keysPath, { name: '', role: 'admin' })).status).toBe(400)
-    expect((await request('POST', keysPath, { name: '   ', role: 'admin' })).status).toBe(400)
-    expect((await request('PATCH', `${keysPath}/key-1`, { role: 'owner' })).status).toBe(400)
-    expect(createApiKey).not.toHaveBeenCalled()
+  test('a key must be named and carry at least one known scope', async () => {
+    role = 'admin'
+    expect((await request('POST', keysPath, { name: 'CI', scopes: [] })).status).toBe(400)
+    expect((await request('POST', keysPath, { name: '', scopes: ['links:read'] })).status).toBe(400)
+    expect((await request('POST', keysPath, { name: '   ', scopes: ['links:read'] })).status).toBe(400)
+    expect((await request('POST', keysPath, { name: 'CI', scopes: ['links:destroy'] })).status).toBe(400)
+    expect(createApiKeyRecord).not.toHaveBeenCalled()
   })
 
-  test('key lifecycle is audited, and unchanged roles are not', async () => {
+  test('the lifecycle is audited, and an unchanged grant is not', async () => {
     role = 'admin'
-    await request('POST', keysPath, { name: 'CI', role: 'member' })
+    await request('POST', keysPath, { name: 'CI', scopes: ['links:read'] })
     expect(audit).toHaveBeenLastCalledWith(cookieActor, expect.objectContaining({ action: 'apikey.created' }))
-    await request('PATCH', `${keysPath}/key-1`, { role: 'viewer' })
+
+    await request('PATCH', `${keysPath}/key-1`, { name: 'CI', scopes: ['links:read', 'links:write', 'domains:write'] })
     expect(audit).toHaveBeenLastCalledWith(cookieActor, expect.objectContaining({
-      action: 'apikey.role_changed', changes: [{ label: 'Role', from: 'member', to: 'viewer' }],
+      action: 'apikey.scopes_changed',
+      changes: [{ label: 'Scopes added', from: '—', to: 'domains:write' }],
     }))
+
     audit.mockClear()
-    updateApiKeyRole.mockImplementationOnce(() => Effect.succeed({ row: { ...keyRow, role: 'member' as const }, previousRole: 'member' as const }))
-    await request('PATCH', `${keysPath}/key-1`, { role: 'member' })
+    await request('PATCH', `${keysPath}/key-1`, { name: 'CI', scopes: ['links:read', 'links:write'] })
     expect(audit).not.toHaveBeenCalled()
+
+    await request('POST', `${keysPath}/key-1/rotate`)
+    expect(audit).toHaveBeenCalledWith(cookieActor, expect.objectContaining({ action: 'apikey.rotated' }))
+
+    audit.mockClear()
     await request('DELETE', `${keysPath}/key-1`)
     expect(audit).toHaveBeenLastCalledWith(cookieActor, expect.objectContaining({ action: 'apikey.revoked' }))
   })
 
-  test('rotating a key returns the new secret and audits both keys', async () => {
+  test('rotating returns the new secret', async () => {
     role = 'admin'
-    audit.mockClear()
     const response = await request('POST', `${keysPath}/key-1/rotate`)
     expect(response.status).toBe(201)
     expect(await response.json()).toMatchObject({ id: 'key-2', secret: 'sk_rotated-value' })
-    expect(rotateApiKey).toHaveBeenCalledWith({ organizationId: org.id, keyId: 'key-1', createdByUserId: 'user-1' })
-    expect(audit).toHaveBeenCalledWith(cookieActor, expect.objectContaining({ action: 'apikey.created' }))
-    expect(audit).toHaveBeenCalledWith(cookieActor, expect.objectContaining({ action: 'apikey.revoked' }))
+    expect(rotateApiKeyRecord).toHaveBeenCalledWith('key-1', {
+      kind: 'workspace', ownerId: org.id, createdByUserId: 'user-1',
+    })
   })
 
   test('unknown keys are a 404', async () => {
     role = 'admin'
-    rotateApiKey.mockImplementationOnce(() => Effect.fail({ _tag: 'ApiKeyNotFound' }) as never)
+    rotateApiKeyRecord.mockImplementationOnce(() => Effect.fail({ _tag: 'ApiKeyNotFound' }) as never)
     expect((await request('POST', `${keysPath}/missing/rotate`)).status).toBe(404)
-    revokeApiKey.mockImplementationOnce(() => Effect.fail({ _tag: 'ApiKeyNotFound' }) as never)
+    revokeApiKeyRecord.mockImplementationOnce(() => Effect.fail({ _tag: 'ApiKeyNotFound' }) as never)
     expect((await request('DELETE', `${keysPath}/missing`)).status).toBe(404)
-    updateApiKeyRole.mockImplementationOnce(() => Effect.fail({ _tag: 'ApiKeyNotFound' }) as never)
-    expect((await request('PATCH', `${keysPath}/missing`, { role: 'viewer' })).status).toBe(404)
+    updateApiKeyRecord.mockImplementationOnce(() => Effect.fail({ _tag: 'ApiKeyNotFound' }) as never)
+    expect((await request('PATCH', `${keysPath}/missing`, { name: 'X', scopes: ['links:read'] })).status).toBe(404)
+  })
+
+  test('deleting a workspace deletes its keys', async () => {
+    role = 'owner'
+    deleteWorkspaceApiKeys.mockClear()
+    const response = await request('DELETE', orgPath)
+    expect([200, 204]).toContain(response.status)
+    expect(deleteWorkspaceApiKeys).toHaveBeenCalledWith(org.id)
+  })
+})
+
+describe('personal API keys', () => {
+  test('you manage your own keys whatever your workspace role', async () => {
+    role = null
+    expect((await request('GET', personalKeysPath)).status).toBe(200)
+    role = 'viewer'
+    expect((await request('GET', personalKeysPath)).status).toBe(200)
+    expect(listPersonalKeys).toHaveBeenCalledTimes(2)
+  })
+
+  test('a key lists the workspaces it may reach, and never its secret', async () => {
+    role = 'viewer'
+    const listed = (await (await request('GET', personalKeysPath)).json()) as { items: Record<string, unknown>[] }
+    expect(listed.items[0]).toMatchObject({ id: 'pkey-1', workspaces: [org.id] })
+    expect(JSON.stringify(listed)).not.toContain('secret')
+  })
+
+  test('a grant may only name workspaces you belong to and scopes your role allows', async () => {
+    role = 'viewer'
+    expect((await request('POST', personalKeysPath, { name: 'Laptop', scopes: ['links:read'], workspaces: [org.id] })).status).toBe(201)
+    expect(createApiKeyRecord).toHaveBeenCalledWith({
+      kind: 'user',
+      ownerId: 'user-1',
+      name: 'Laptop',
+      grant: { scopes: ['links:read'], workspaces: [org.id] },
+      createdByUserId: 'user-1',
+    })
+
+    createApiKeyRecord.mockClear()
+    // Beyond the role: a viewer cannot hand out a write scope.
+    expect((await request('POST', personalKeysPath, { name: 'X', scopes: ['links:write'], workspaces: [org.id] })).status).toBe(400)
+    // Beyond the memberships: a workspace the person is not in.
+    role = null
+    expect((await request('POST', personalKeysPath, { name: 'X', scopes: ['links:read'], workspaces: [org.id] })).status).toBe(400)
+    expect(createApiKeyRecord).not.toHaveBeenCalled()
+  })
+
+  test('a grant must name at least one workspace and one scope', async () => {
+    role = 'owner'
+    expect((await request('POST', personalKeysPath, { name: 'X', scopes: ['links:read'], workspaces: [] })).status).toBe(400)
+    expect((await request('POST', personalKeysPath, { name: 'X', scopes: [], workspaces: [org.id] })).status).toBe(400)
+    expect((await request('POST', personalKeysPath, { name: '  ', scopes: ['links:read'], workspaces: [org.id] })).status).toBe(400)
+    expect(createApiKeyRecord).not.toHaveBeenCalled()
+  })
+
+  test('what you may grant follows your rank', async () => {
+    role = 'owner'
+    expect((await request('POST', personalKeysPath, { name: 'All', scopes: ['workspace:write', 'members:write', 'invites:write'], workspaces: [org.id] })).status).toBe(201)
+    role = 'admin'
+    expect((await request('POST', personalKeysPath, { name: 'All', scopes: ['invites:write'], workspaces: [org.id] })).status).toBe(201)
+    role = 'member'
+    expect((await request('POST', personalKeysPath, { name: 'All', scopes: ['invites:write'], workspaces: [org.id] })).status).toBe(400)
+  })
+
+  test('creating a personal key is logged in every workspace it can reach', async () => {
+    role = 'owner'
+    audit.mockClear()
+    await request('POST', personalKeysPath, { name: 'CI', scopes: ['links:read'], workspaces: [org.id] })
+    expect(audit).toHaveBeenCalledWith(cookieActor, expect.objectContaining({
+      organizationId: org.id,
+      action: 'apikey.created',
+    }))
+  })
+
+  test('rotation returns the new secret; unknown keys are a 404', async () => {
+    role = 'viewer'
+    const rotated = await request('POST', `${personalKeysPath}/pkey-1/rotate`)
+    expect(rotated.status).toBe(201)
+    expect(await rotated.json()).toMatchObject({ secret: 'sk_rotated-value', workspaces: [org.id] })
+    expect(rotateApiKeyRecord).toHaveBeenCalledWith('pkey-1', {
+      kind: 'user', ownerId: 'user-1', createdByUserId: 'user-1',
+    })
+    expect((await request('DELETE', `${personalKeysPath}/pkey-1`)).status).toBe(204)
+    revokeApiKeyRecord.mockImplementationOnce(() => Effect.fail({ _tag: 'ApiKeyNotFound' }) as never)
+    expect((await request('DELETE', `${personalKeysPath}/missing`)).status).toBe(404)
   })
 })
 
 describe('requests authenticated with an API key', () => {
   const bearer = { authorization: 'Bearer sk_test-secret' }
-  const asKey = (keyRole: 'admin' | 'member' | 'viewer', organizationId = org.id) => {
-    keyPrincipal = { id: 'key-1', organizationId, role: keyRole, name: 'CI deploy' }
+
+  const asPersonal = (overrides: Partial<ApiKeyPrincipal> = {}) => {
+    keyPrincipal = {
+      id: 'pkey-1', name: 'Laptop', kind: 'user', ownerId: 'user-1',
+      scopes: ['links:read', 'links:write'], workspaces: [org.id], ...overrides,
+    }
+  }
+  const asWorkspace = (overrides: Partial<ApiKeyPrincipal> = {}) => {
+    keyPrincipal = {
+      id: 'wkey-1', name: 'Deploy', kind: 'workspace', ownerId: org.id,
+      scopes: ['links:read', 'links:write', 'members:read', 'domains:write', 'activity:read'],
+      workspaces: [org.id], ...overrides,
+    }
   }
 
-  test('a valid key reads its workspace without a cookie session or membership lookup', async () => {
-    asKey('viewer')
+  test('a personal key acts as its owner, without a session', async () => {
+    role = 'viewer'
+    asPersonal()
     authenticated = false
-    const response = await request('GET', `${orgPath}/members`, undefined, bearer)
+    const response = await request('GET', `${orgPath}/links`, undefined, bearer)
     expect(response.status).toBe(200)
     expect(authenticateApiKey).toHaveBeenCalledWith('sk_test-secret')
+    expect(loadKeyOwner).toHaveBeenCalledWith('user-1')
     expect(requireSession).not.toHaveBeenCalled()
+  })
+
+  test('writes through a personal key are attributed to the person', async () => {
+    role = 'member'
+    asPersonal()
+    authenticated = false
+    expect((await request('POST', linksPath, createBody, bearer)).status).toBe(201)
+    expect(createLinkRecord).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-1' }))
+  })
+
+  test('writes through a workspace key have no user author', async () => {
+    asWorkspace()
+    authenticated = false
+    expect((await request('POST', linksPath, createBody, bearer)).status).toBe(201)
+    expect(createLinkRecord).toHaveBeenCalledWith(expect.objectContaining({ userId: null }))
+  })
+
+  test('a personal key cannot reach a workspace it was not granted', async () => {
+    role = 'owner'
+    asPersonal({ workspaces: ['org-other'] })
+    authenticated = false
+    expect((await request('GET', `${orgPath}/members`, undefined, bearer)).status).toBe(403)
+  })
+
+  test('a personal key cannot exceed its own scopes', async () => {
+    role = 'owner'
+    asPersonal({ scopes: ['links:read'] })
+    authenticated = false
+    expect((await request('GET', `${orgPath}/links`, undefined, bearer)).status).toBe(200)
+    expect((await request('POST', linksPath, createBody, bearer)).status).toBe(403)
+    expect((await request('GET', `${orgPath}/members`, undefined, bearer)).status).toBe(403)
+    expect(createLinkRecord).not.toHaveBeenCalled()
+  })
+
+  test('a missing scope is refused before the owner’s role is even read', async () => {
+    role = 'owner'
+    asPersonal({ scopes: ['links:read'] })
+    authenticated = false
+    requireOrgMembership.mockClear()
+
+    expect((await request('GET', `${orgPath}/members`, undefined, bearer)).status).toBe(403)
+    // The scope gate comes first, so a key that lacks the scope never costs a membership read —
+    // and its refusal cannot be confused with a rank failure.
     expect(requireOrgMembership).not.toHaveBeenCalled()
+  })
+
+  test('a personal key cannot be escalated through its own update route', async () => {
+    role = 'viewer'
+    expect((await request('POST', personalKeysPath, { name: 'X', scopes: ['links:read'], workspaces: [org.id] })).status).toBe(201)
+    createApiKeyRecord.mockClear()
+
+    // The owner is a viewer, so a write scope is refused on update exactly as on create.
+    expect((await request('PATCH', `${personalKeysPath}/pkey-1`, { name: 'X', scopes: ['links:write'], workspaces: [org.id] })).status).toBe(400)
+    // And widening the workspace list to one they are not in is refused too. The mocked
+    // membership answers for any id, so "not a member" is modelled as role = null here.
+    role = null
+    expect((await request('PATCH', `${personalKeysPath}/pkey-1`, { name: 'X', scopes: ['links:read'], workspaces: ['org-elsewhere'] })).status).toBe(400)
+    expect(updateApiKeyRecord).not.toHaveBeenCalled()
+  })
+
+  test('even a key holding every scope cannot delete or transfer the workspace', async () => {
+    role = 'owner'
+    authenticated = false
+    for (const key of [asPersonal, asWorkspace]) {
+      key({ scopes: [...API_KEY_SCOPES] })
+      expect((await request('DELETE', orgPath, undefined, bearer)).status).toBe(403)
+      expect((await request('POST', `${orgPath}/transfer-ownership`, { userId: 'user-2' }, bearer)).status).toBe(403)
+    }
+    expect(deleteOrganization).not.toHaveBeenCalled()
+    expect(transferOwnership).not.toHaveBeenCalled()
+  })
+
+  test('demoting the owner weakens their personal key immediately', async () => {
+    asPersonal({ scopes: ['domains:write'] })
+    authenticated = false
+    role = 'admin'
+    expect((await request('POST', domainsPath, { hostname: 'x.example.com' }, bearer)).status).toBe(201)
+    // Same key, no edit: the rank that justified the scope is gone.
+    role = 'viewer'
+    expect((await request('POST', domainsPath, { hostname: 'y.example.com' }, bearer)).status).toBe(403)
+    expect(registerCustomDomain).toHaveBeenCalledTimes(1)
+  })
+
+  test('removing the owner kills their personal key but not the workspace key', async () => {
+    authenticated = false
+    role = null
+
+    asPersonal({ scopes: ['members:read'] })
+    expect((await request('GET', `${orgPath}/members`, undefined, bearer)).status).toBe(403)
+    // The refusal comes from re-reading membership, not from the key's workspace list:
+    // org-1 is still granted, and the lookup was actually made.
+    expect(requireOrgMembership).toHaveBeenCalledWith('user-1', org.id)
+
+    // The workspace's own key still works: it borrows nobody's membership.
+    requireOrgMembership.mockClear()
+    asWorkspace()
+    expect((await request('GET', `${orgPath}/members`, undefined, bearer)).status).toBe(200)
+    expect(requireOrgMembership).not.toHaveBeenCalled()
+  })
+
+  test('a workspace key reaches only its own workspace', async () => {
+    asWorkspace({ ownerId: 'org-other', workspaces: ['org-other'] })
+    authenticated = false
+    expect((await request('GET', `${orgPath}/members`, undefined, bearer)).status).toBe(403)
   })
 
   test('an unknown key is a 401, even with a valid cookie session', async () => {
     keyPrincipal = null
     authenticated = true
-    const response = await request('GET', `${orgPath}/members`, undefined, bearer)
-    expect(response.status).toBe(401)
+    expect((await request('GET', `${orgPath}/members`, undefined, bearer)).status).toBe(401)
     expect(requireSession).not.toHaveBeenCalled()
   })
 
-  test('a key cannot reach another workspace', async () => {
-    asKey('admin', 'org-other')
-    expect((await request('GET', `${orgPath}/members`, undefined, bearer)).status).toBe(403)
-    expect((await request('POST', domainsPath, { hostname: 'x.example.com' }, bearer)).status).toBe(403)
-    expect(registerCustomDomain).not.toHaveBeenCalled()
+  test('neither kind of key can mint or manage keys', async () => {
+    role = 'owner'
+    authenticated = false
+    for (const key of [asPersonal, asWorkspace]) {
+      key({ scopes: ['workspace:read', 'workspace:write', 'members:write', 'invites:write', 'links:read'] })
+      expect((await request('GET', personalKeysPath, undefined, bearer)).status).toBe(403)
+      expect((await request('POST', personalKeysPath, { name: 'X', scopes: ['links:read'], workspaces: [org.id] }, bearer)).status).toBe(403)
+      expect((await request('GET', keysPath, undefined, bearer)).status).toBe(403)
+      expect((await request('POST', keysPath, { name: 'X', scopes: ['links:read'] }, bearer)).status).toBe(403)
+    }
+    expect(createApiKeyRecord).not.toHaveBeenCalled()
   })
 
-  test('the key role limits writes', async () => {
-    asKey('viewer')
-    expect((await request('POST', linksPath, createBody, bearer)).status).toBe(403)
-    asKey('member')
-    expect((await request('POST', linksPath, createBody, bearer)).status).toBe(201)
-    expect((await request('POST', domainsPath, { hostname: 'x.example.com' }, bearer)).status).toBe(403)
-    asKey('admin')
-    expect((await request('POST', domainsPath, { hostname: 'x.example.com' }, bearer)).status).toBe(201)
-  })
-
-  test('links created through a key have no user author, and the audit names the key', async () => {
-    asKey('member')
-    await request('POST', linksPath, createBody, bearer)
-    expect(createLinkRecord).toHaveBeenCalledWith(expect.objectContaining({ userId: null }))
-    expect(audit).toHaveBeenCalledWith(
-      expect.objectContaining({ apiKey: expect.objectContaining({ id: 'key-1', name: 'CI deploy' }) }),
-      expect.objectContaining({ action: 'link.created' }),
-    )
-  })
-
-  test('invites sent through a key have no user creator', async () => {
-    asKey('admin')
-    await request('POST', `${orgPath}/invites`, inviteBody, bearer)
-    expect(createMemberInvite).toHaveBeenCalledWith(expect.objectContaining({ createdByUserId: null }))
-  })
-
-  test('a key cannot manage keys, delete or transfer the workspace', async () => {
-    asKey('admin')
-    expect((await request('GET', keysPath, undefined, bearer)).status).toBe(403)
-    expect((await request('POST', keysPath, { name: 'escalate', role: 'admin' }, bearer)).status).toBe(403)
-    expect((await request('DELETE', `${keysPath}/key-1`, undefined, bearer)).status).toBe(403)
-    expect((await request('DELETE', orgPath, undefined, bearer)).status).toBe(403)
-    expect((await request('POST', `${orgPath}/transfer-ownership`, { userId: 'user-2' }, bearer)).status).toBe(403)
-    expect(createApiKey).not.toHaveBeenCalled()
-    expect(revokeApiKey).not.toHaveBeenCalled()
+  test('a key cannot delete or transfer the workspace, even for its owner', async () => {
+    role = 'owner'
+    authenticated = false
+    for (const key of [asPersonal, asWorkspace]) {
+      key()
+      expect((await request('DELETE', orgPath, undefined, bearer)).status).toBe(403)
+      expect((await request('POST', `${orgPath}/transfer-ownership`, { userId: 'user-2' }, bearer)).status).toBe(403)
+    }
     expect(deleteOrganization).not.toHaveBeenCalled()
     expect(transferOwnership).not.toHaveBeenCalled()
   })
 
-  test('personal endpoints are closed to keys (a key-only request carries no session cookie)', async () => {
-    asKey('admin')
+  test('personal endpoints stay closed to keys', async () => {
+    role = 'owner'
+    asPersonal()
     authenticated = false
-    expect((await request('GET', '/organizations', undefined, bearer)).status).toBe(401)
-    expect((await request('POST', '/me/invites/invite-9/accept', undefined, bearer)).status).toBe(401)
-    expect(listOrganizationsForUser).not.toHaveBeenCalled()
-    expect(acceptInviteById).not.toHaveBeenCalled()
+    expect((await request('GET', '/me/invites', undefined, bearer)).status).toBe(401)
+    expect((await request('PATCH', '/me', { name: 'X' }, bearer)).status).toBe(401)
+    expect((await request('POST', '/me/sessions/revoke-others', undefined, bearer)).status).toBe(401)
   })
 
   test('non-OpenLink bearer tokens fall through to the cookie session', async () => {
@@ -1002,7 +1221,7 @@ describe('your invites', () => {
     for (const [method, path] of [['GET', '/me/invites'], ['GET', '/me/invites/i'], ['POST', '/me/invites/i/accept'], ['DELETE', '/me/invites/i']] as const) {
       expect((await request(method, path)).status).toBe(401)
     }
-    keyPrincipal = { id: 'key-1', organizationId: org.id, role: 'admin', name: 'CI' }
+    keyPrincipal = { id: 'key-1', kind: 'workspace', ownerId: org.id, scopes: ['links:read'], workspaces: [org.id], name: 'CI' }
     expect((await request('GET', '/me/invites', undefined, { authorization: 'Bearer sk_x' })).status).toBe(401)
     expect(listInvitesForEmail).not.toHaveBeenCalled()
     expect(acceptInviteById).not.toHaveBeenCalled()
@@ -1096,7 +1315,7 @@ describe('your profile (PATCH /me)', () => {
   test('signed-out callers and API keys cannot change a profile', async () => {
     authenticated = false
     expect((await request('PATCH', '/me', { name: 'X' })).status).toBe(401)
-    keyPrincipal = { id: 'key-1', organizationId: org.id, role: 'admin', name: 'CI' }
+    keyPrincipal = { id: 'key-1', kind: 'workspace', ownerId: org.id, scopes: ['links:read'], workspaces: [org.id], name: 'CI' }
     expect((await request('PATCH', '/me', { name: 'X' }, { authorization: 'Bearer sk_x' })).status).toBe(401)
     expect(updateProfile).not.toHaveBeenCalled()
   })
@@ -1139,7 +1358,7 @@ describe('device sessions', () => {
     for (const [method, path] of [['GET', '/me/sessions'], ['DELETE', '/me/sessions/x'], ['POST', '/me/sessions/revoke-others']] as const) {
       expect((await request(method, path)).status).toBe(401)
     }
-    keyPrincipal = { id: 'key-1', organizationId: org.id, role: 'admin', name: 'CI' }
+    keyPrincipal = { id: 'key-1', kind: 'workspace', ownerId: org.id, scopes: ['links:read'], workspaces: [org.id], name: 'CI' }
     expect((await request('POST', '/me/sessions/revoke-others', undefined, { authorization: 'Bearer sk_x' })).status).toBe(401)
     expect(revokeOtherDeviceSessions).not.toHaveBeenCalled()
     expect(listDeviceSessions).not.toHaveBeenCalled()

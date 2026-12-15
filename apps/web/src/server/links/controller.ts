@@ -3,7 +3,7 @@ import { ReservedSlugs } from '@openlink/contracts'
 
 import { FrameCheck } from '#/server/redirect/frame-check'
 import { toActivityDto, toLinkDto } from '#/server/api/serializers'
-import { requireLinkWriterEffect, requireOrgMemberEffect } from '#/server/effect/access'
+import { requireOrgMemberEffect } from '#/server/effect/access'
 import { principalUserId } from '#/server/effect/principal'
 import { ensureFolderInOrganization } from '#/server/folders/service'
 import { audit } from '#/server/activity/audit'
@@ -99,7 +99,7 @@ class LinkHistoryRoutes {
 
   static history(address: LinkAddress, query: { kind?: LinkHistoryKind; limit?: number; cursor?: string }) {
     return Effect.gen(function* () {
-      const { membership } = yield* requireOrgMemberEffect(address.organizationId)
+      const { membership } = yield* requireOrgMemberEffect(address.organizationId, 'links:read')
       yield* LinkHistoryRoutes.locate(address)
       const { items, nextCursor } = yield* LinkHistory.page({ organizationId: address.organizationId, linkId: address.linkId, ...query })
       // Totals only with the first page; later pages don't change them.
@@ -127,7 +127,7 @@ const requireLinkFolder = (
 
 export const linksController = {
   listOrganizationLinks: os.links.listOrganizationLinks.effect(function* ({ input }) {
-    yield* requireOrgMemberEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'links:read')
     const { items, total } = yield* queryOrganizationLinks({
       organizationId: input.params.organizationId,
       ...input.query,
@@ -136,7 +136,7 @@ export const linksController = {
   }),
 
   moveLinks: os.links.moveLinks.effect(function* ({ input, errors }) {
-    const { session } = yield* requireLinkWriterEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'links:write')
     yield* requireLinkFolder(input.params.organizationId, input.body.folderId, errors)
     const affected = yield* moveLinks({ organizationId: input.params.organizationId, ...input.body })
     if (affected > 0) {
@@ -150,7 +150,7 @@ export const linksController = {
   }),
 
   addLinkTags: os.links.addLinkTags.effect(function* ({ input }) {
-    const { session } = yield* requireLinkWriterEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'links:write')
     const affected = yield* addTagsToLinks({ organizationId: input.params.organizationId, ...input.body })
     if (affected > 0) {
       yield* audit(session, {
@@ -164,7 +164,7 @@ export const linksController = {
   }),
 
   deleteLinks: os.links.deleteLinks.effect(function* ({ input }) {
-    const { session } = yield* requireLinkWriterEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'links:write')
     const images = yield* LinkPreviewImages.urlsOf(input.params.organizationId, input.body.linkIds)
     const affected = yield* deleteLinks({ organizationId: input.params.organizationId, ...input.body })
     for (const url of images) yield* LinkPreviewImages.releaseIfUnused(input.params.organizationId, url)
@@ -180,12 +180,12 @@ export const linksController = {
 
   checkFraming: os.links.checkFraming.effect(function* ({ input }) {
     // Only people who can edit links can make the server fetch a URL.
-    yield* requireLinkWriterEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'links:write')
     return { frameable: yield* FrameCheck.frameable(input.body.url) }
   }),
 
   createWorkspaceLink: os.links.createWorkspaceLink.effect(function* ({ input, errors }) {
-    const { session } = yield* requireLinkWriterEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'links:write')
     const domainId = input.body.domainId ?? null
     if (domainId) yield* requireDomain(input.params.organizationId, domainId)
     // On the app host, a slug must not shadow an app page.
@@ -214,14 +214,14 @@ export const linksController = {
   }),
 
   getWorkspaceLink: os.links.getWorkspaceLink.effect(function* ({ input, errors }) {
-    yield* requireOrgMemberEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'links:read')
     const row = yield* getLinkInOrganization(input.params.organizationId, input.params.linkId)
     if (!row) return yield* Effect.fail(errors.NOT_FOUND({ message: 'Link not found' }))
     return toLinkDto(row)
   }),
 
   updateWorkspaceLink: os.links.updateWorkspaceLink.effect(function* ({ input, errors }) {
-    const { session } = yield* requireLinkWriterEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'links:write')
     yield* requireLinkFolder(input.params.organizationId, input.body.folderId, errors)
     const existing = yield* getLinkInOrganization(input.params.organizationId, input.params.linkId)
     if (!existing) return yield* Effect.fail(errors.NOT_FOUND({ message: 'Link not found' }))
@@ -241,14 +241,14 @@ export const linksController = {
   }),
 
   listLinks: os.links.listLinks.effect(function* ({ input }) {
-    yield* requireOrgMemberEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'links:read')
     yield* requireDomain(input.params.organizationId, input.params.domainId)
     const rows = yield* listLinksForDomain(input.params.domainId)
     return { items: rows.map(toLinkDto) }
   }),
 
   createLink: os.links.createLink.effect(function* ({ input, errors }) {
-    const { session } = yield* requireLinkWriterEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'links:write')
     yield* requireDomain(input.params.organizationId, input.params.domainId)
     yield* requireLinkFolder(input.params.organizationId, input.body.folderId, errors)
     const { domainId: _fromBody, ...linkBody } = input.body
@@ -272,12 +272,12 @@ export const linksController = {
   }),
 
   getLink: os.links.getLink.effect(function* ({ input }) {
-    yield* requireOrgMemberEffect(input.params.organizationId)
+    yield* requireOrgMemberEffect(input.params.organizationId, 'links:read')
     return toLinkDto(yield* requireLink(input.params.organizationId, input.params.domainId, input.params.linkId))
   }),
 
   updateLink: os.links.updateLink.effect(function* ({ input, errors }) {
-    const { session } = yield* requireLinkWriterEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'links:write')
     yield* requireLinkFolder(input.params.organizationId, input.body.folderId, errors)
     const existing = yield* requireLink(input.params.organizationId, input.params.domainId, input.params.linkId)
     const updated = yield* updateWithPreviewImage(input.params.organizationId, existing, input.body).pipe(
@@ -296,7 +296,7 @@ export const linksController = {
   }),
 
   deleteLink: os.links.deleteLink.effect(function* ({ input }) {
-    const { session } = yield* requireLinkWriterEffect(input.params.organizationId)
+    const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'links:write')
     const existing = yield* requireLink(input.params.organizationId, input.params.domainId, input.params.linkId)
     yield* deleteLinkRecord(input.params.linkId)
     yield* LinkPreviewImages.releaseIfUnused(input.params.organizationId, LinkPreviewImages.urlOf(existing.deliveryJson))

@@ -7,6 +7,7 @@ import {
   BuildingIcon,
   UsersIcon,
   CodeWindowIcon,
+  AppIntegrationIcon,
 } from '#/components/icons/IcnMcp'
 
 const ICON_SIZE = 16
@@ -20,5 +21,6 @@ export const SETTINGS_SECTION_ICONS: Record<SettingsSection, ReactNode> = {
   devices: <AllInOneIcon {...navIconProps} />,
   general: <BuildingIcon {...navIconProps} />,
   members: <UsersIcon {...navIconProps} />,
+  'personal-keys': <AppIntegrationIcon {...navIconProps} />,
   'api-keys': <CodeWindowIcon {...navIconProps} />,
 }

@@ -1,68 +1,94 @@
 import { Effect } from 'effect'
+
 import { requireOrgMembership } from '#/server/api/access'
-import { canManageLinks, isAdmin } from '#/server/org/permissions'
-import { forbidden, notFound } from '#/server/orpc/errors'
+import { roleCanUseScope, type ApiKeyScope } from '#/server/auth/api-keys'
+import { isAdmin, type WorkspaceRole } from '#/server/org/permissions'
+import { forbidden } from '#/server/orpc/errors'
+
 import { requirePrincipal, type Principal } from './principal'
 
-/** An API key belongs to exactly one workspace and acts with the role it was issued. */
-const membershipFor = (principal: Principal, organizationId: string) =>
-  principal.apiKey
-    ? Effect.succeed(
-        principal.apiKey.organizationId === organizationId ? { role: principal.apiKey.role } : null,
-      )
-    : requireOrgMembership(principal.session.user.id, organizationId)
+type Membership = { role: WorkspaceRole }
 
-export const requireMembershipEffect = (organizationId: string, notFoundMessage: string) =>
+/** Workspace keys act as the workspace: admin-equivalent, and never the owner. */
+const WORKSPACE_KEY_ROLE: WorkspaceRole = 'admin'
+
+/**
+ * The role the caller holds in `organizationId`, or null when it reaches nothing there.
+ *
+ * - A signed-in member holds their own membership.
+ * - A personal key holds its owner's **live** membership. This lookup is the whole point of
+ *   personal keys: demote or remove the person and their keys shrink or die on the next request.
+ * - A workspace key holds admin-equivalent power inside its own workspace and nothing anywhere
+ *   else, regardless of which person created it.
+ */
+const roleIn = (principal: Principal, organizationId: string) =>
+  Effect.gen(function* () {
+    const apiKey = principal.apiKey
+    if (!apiKey) return yield* requireOrgMembership(principal.session.user.id, organizationId)
+
+    if (!apiKey.workspaces.includes(organizationId)) return null
+    if (apiKey.kind === 'workspace') {
+      return apiKey.ownerId === organizationId ? ({ role: WORKSPACE_KEY_ROLE } as Membership) : null
+    }
+    return yield* requireOrgMembership(apiKey.ownerId, organizationId)
+  })
+
+/**
+ * The one workspace guard. `scope` is both the capability being exercised and the rank it needs,
+ * so a route's requirement is visible at its call site and greppable across the API.
+ *
+ * A key is refused when the scope was not issued to it, before its owner's role is even read.
+ */
+export const requireOrgMemberEffect = (organizationId: string, scope: ApiKeyScope) =>
   Effect.gen(function* () {
     const session = yield* requirePrincipal
-    const membership = yield* membershipFor(session, organizationId)
-    if (!membership) return yield* Effect.fail(notFound(notFoundMessage))
+
+    if (session.apiKey && !session.apiKey.scopes.includes(scope)) {
+      return yield* Effect.fail(forbidden(`This key was not issued the ${scope} scope`))
+    }
+
+    const membership = yield* roleIn(session, organizationId)
+    if (!membership) return yield* Effect.fail(forbidden('Not a member of this organization'))
+
+    if (!roleCanUseScope(membership.role, scope)) {
+      return yield* Effect.fail(forbidden('Your role does not allow this action'))
+    }
+
     return { session, membership }
   })
 
-export const requireOrgMemberEffect = (organizationId: string) =>
-  Effect.gen(function* () {
-    const session = yield* requirePrincipal
-    const membership = yield* membershipFor(session, organizationId)
-    if (!membership) {
-      return yield* Effect.fail(forbidden('Not a member of this organization'))
-    }
-    return { session, membership }
-  })
-
-export const requireOrgAdminEffect = (organizationId: string) =>
-  Effect.gen(function* () {
-    const result = yield* requireOrgMemberEffect(organizationId)
-    if (!isAdmin(result.membership.role)) {
-      return yield* Effect.fail(forbidden('Admin role required'))
-    }
-    return result
-  })
-
-export const requireLinkWriterEffect = (organizationId: string) =>
-  Effect.gen(function* () {
-    const result = yield* requireOrgMemberEffect(organizationId)
-    if (!canManageLinks(result.membership.role)) {
-      return yield* Effect.fail(forbidden('Member role required to manage links'))
-    }
-    return result
-  })
-
+/** Owner-only actions: deleting a workspace and transferring it. No key may ever hold these. */
 export const requireOrgOwnerEffect = (organizationId: string) =>
   Effect.gen(function* () {
-    const result = yield* requireOrgMemberEffect(organizationId)
-    if (result.membership.role !== 'owner') {
-      return yield* Effect.fail(forbidden('Owner role required'))
+    const session = yield* requirePrincipal
+    if (session.apiKey) {
+      return yield* Effect.fail(forbidden('API keys cannot delete or transfer a workspace'))
     }
-    return result
+    const membership = yield* requireOrgMembership(session.session.user.id, organizationId)
+    if (!membership) return yield* Effect.fail(forbidden('Not a member of this organization'))
+    if (membership.role !== 'owner') return yield* Effect.fail(forbidden('Owner role required'))
+    return { session, membership }
   })
 
-/** Administrator who is a signed-in member. API keys may never manage credentials. */
-export const requireOrgAdminUserEffect = (organizationId: string) =>
+/**
+ * A signed-in person, never a key. Credentials cannot mint credentials: a leaked key must not be
+ * able to issue itself a fresh one with wider scopes or a longer life.
+ */
+export const requireUserPrincipal = Effect.gen(function* () {
+  const session = yield* requirePrincipal
+  if (session.apiKey) {
+    return yield* Effect.fail(forbidden('API keys cannot manage API keys'))
+  }
+  return session
+})
+
+/** Managing a workspace's keys: a signed-in human who administers that workspace. */
+export const requireWorkspaceKeyManager = (organizationId: string) =>
   Effect.gen(function* () {
-    const result = yield* requireOrgAdminEffect(organizationId)
-    if (result.session.apiKey) {
-      return yield* Effect.fail(forbidden('API keys cannot manage API keys'))
+    const session = yield* requireUserPrincipal
+    const membership = yield* requireOrgMembership(session.session.user.id, organizationId)
+    if (!membership || !isAdmin(membership.role)) {
+      return yield* Effect.fail(forbidden('Admin role required'))
     }
-    return result
+    return { session, membership }
   })
