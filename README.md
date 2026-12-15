@@ -112,7 +112,7 @@ cd apps/web && bun run deploy    # build + wrangler deploy (Cloudflare auth requ
 
 With `DOMAIN_PROVIDER=memory`, hostname verification uses the in-memory Domain SDK adapter—no Cloudflare API calls. To exercise real SaaS hostnames, set `DOMAIN_PROVIDER=cloudflare` and add `CF_API_TOKEN`, `CF_ZONE_ID`, `CF_SAAS_CNAME_TARGET`, and `CF_SAAS_CUSTOM_ORIGIN` in `.dev.vars`.
 
-`CF_SAAS_SSL_METHOD` picks how Cloudflare proves control of a hostname before issuing its certificate. The default, `http`, has Cloudflare answer a token from the custom hostname's origin and asks the customer for no `_acme-challenge` record; `txt` asks them to add `_acme-challenge` TXT records instead (one per key type, all of them required). Fall back to `txt` if the HTTP token is not answered for our custom origin. Either way the method is applied when a custom hostname is created — an existing domain keeps the method it was created with, since the SDK has no update call, so switching means removing and re-adding it (which restarts validation).
+Certificates validate over HTTP: Cloudflare fetches the challenge from the custom hostname's origin, so a customer adds no `_acme-challenge` TXT record. The method is applied when a custom hostname is created — an existing domain keeps the one it was created with, since the SDK has no update call, so changing it means removing and re-adding the domain (which restarts validation).
 
 ### Workspace roles
 

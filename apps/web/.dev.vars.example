@@ -21,8 +21,6 @@ CF_API_TOKEN=
 CF_ZONE_ID=
 CF_SAAS_CNAME_TARGET=
 CF_SAAS_CUSTOM_ORIGIN=
-# Certificate validation for new hostnames: "http" (default) or "txt".
-# CF_SAAS_SSL_METHOD=http
 
 # Email: `vite dev` sends every email to Mailtrap Local through its API on 127.0.0.1:3550
 # (`brew install mailtrap-local`, then run `mailtrap-local`). Read them at http://127.0.0.1:3550.
