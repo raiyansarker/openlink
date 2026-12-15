@@ -117,7 +117,7 @@ export default function DomainDetailSheet({
                       <VStack gap={1} width="100%" hAlign="stretch">
                         <Text weight="semibold">DNS records</Text>
                         <Text type="supporting" color="secondary">
-                          Add these at your DNS provider. Click a value to copy it.
+                          Add these at your DNS provider, replacing any record with the same name. Click a value to copy it.
                         </Text>
                       </VStack>
                       <DomainDnsRecordsTable

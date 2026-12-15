@@ -34,6 +34,8 @@ const isProviderConflict = (cause: unknown) => cause instanceof DomainSdkError &
 function mapReadiness(status: string): (typeof customDomain.$inferSelect)['readiness'] {
   if (status === 'active') return 'active'
   if (status === 'failed' || status === 'misconfigured') return 'failed'
+  // Only the certificate is left once the provider has accepted the DNS records.
+  if (status === 'pending_certificate') return 'verifying'
   if (status.startsWith('pending')) return 'pending'
   return 'verifying'
 }
@@ -54,9 +56,52 @@ function parseDnsRecords(json: string): { status?: string }[] {
   }
 }
 
-function serializeDnsRecords(records: DnsRecord[]) {
+const PURPOSE_ORDER: Record<string, number> = { routing: 0, ownership: 1, certificate: 2 }
+
+/** How strongly a record's state says it is the value the provider is waiting for. */
+const statusRank = (status: DnsRecord['status']) =>
+  status === 'valid' ? 2 : status === 'pending' ? 1 : 0
+
+/**
+ * The records the customer has to create, one row per name, in a stable order.
+ *
+ * A provider answers with the routing CNAME plus ownership and certificate
+ * records, and it re-issues the TXT value of a name it already asked for: an
+ * ownership token for a hostname it re-verifies, a certificate order for a
+ * renewed certificate. Keeping one TXT value per name means a check never
+ * grows the panel (and the customer's DNS zone) by another TXT record, and the
+ * latest value is the one shown. Other types keep every distinct value, since
+ * one name can legitimately point at several addresses.
+ */
+function canonicalDnsRecords(records: readonly DnsRecord[]): DnsRecord[] {
+  const kept = new Map<string, DnsRecord>()
+  for (const record of records) {
+    const name = record.name.trim().replace(/\.$/, '').toLowerCase()
+    if (!name || !record.value) continue
+    const key =
+      record.type === 'TXT'
+        ? `TXT\u0000${name}\u0000${record.purpose}`
+        : `${record.type}\u0000${name}\u0000${record.value.trim().toLowerCase()}`
+    const current = kept.get(key)
+    // TXT: the value with the best state replaces the one before it.
+    if (current && (record.type !== 'TXT' || statusRank(record.status) <= statusRank(current.status))) {
+      continue
+    }
+    kept.set(key, { ...record, name })
+  }
+  const purpose = (record: DnsRecord) => PURPOSE_ORDER[record.purpose] ?? 3
+  return [...kept.values()].sort(
+    (a, b) =>
+      purpose(a) - purpose(b) ||
+      a.name.localeCompare(b.name) ||
+      a.type.localeCompare(b.type) ||
+      a.value.localeCompare(b.value),
+  )
+}
+
+function serializeDnsRecords(records: readonly DnsRecord[]) {
   return JSON.stringify(
-    records.map((record) => ({
+    canonicalDnsRecords(records).map((record) => ({
       type: record.type,
       host: record.name,
       value: record.value,
@@ -107,6 +152,9 @@ export function refreshCustomDomain(domainId: string) {
     const remote = yield* operation('domain.refresh.provider', () => client.refresh(row.hostname))
     const readiness = mapReadiness(remote.status)
     const activeAt = readiness === 'active' ? row.activeAt ?? new Date() : row.activeAt
+    // A provider that answers before it has generated its records (a certificate
+    // order still being created) must not clear the instructions being worked from.
+    const recordsAnswered = readiness === 'active' || (remote.records?.length ?? 0) > 0
 
     const [updated] = yield* operation('domain.refresh.update', () =>
       db
@@ -114,7 +162,7 @@ export function refreshCustomDomain(domainId: string) {
         .set({
           readiness,
           providerDomainId: remote.id ?? row.providerDomainId,
-          dnsRecordsJson: serializeDnsRecords(remote.records ?? []),
+          dnsRecordsJson: recordsAnswered ? serializeDnsRecords(remote.records ?? []) : row.dnsRecordsJson,
           activeAt,
           updatedAt: new Date(),
         })
@@ -145,11 +193,19 @@ export function registerCustomDomain(input: {
       Effect.catchIf((error) => isProviderConflict(error.cause), () => Effect.fail(new DomainTaken())),
     )
 
+    // The provider registers the records after the hostname exists (an ownership TXT, and the
+    // certificate order that follows it), so the creation answer is often incomplete. Reading it
+    // back lists everything the customer has to add up front, instead of the list growing the
+    // first time they press "Verify DNS". Failing to read back is not a failed registration.
+    const remote = yield* operation('domain.register.records', () => client.refresh(created.hostname)).pipe(
+      Effect.catch(() => Effect.succeed(created)),
+    )
+
     const id = crypto.randomUUID()
     const now = new Date()
     const provider = bindings.DOMAIN_PROVIDER === 'cloudflare' ? 'cloudflare' : 'memory'
 
-    const readiness = mapReadiness(created.status)
+    const readiness = mapReadiness(remote.status)
 
     const [row] = yield* operation('domain.register.insert', () =>
       db
@@ -162,8 +218,8 @@ export function registerCustomDomain(input: {
           // Locally (memory provider) a domain is active the moment it's added.
           activeAt: readiness === 'active' ? now : null,
           provider,
-          providerDomainId: created.id,
-          dnsRecordsJson: serializeDnsRecords(created.records ?? []),
+          providerDomainId: remote.id ?? created.id,
+          dnsRecordsJson: serializeDnsRecords([...(created.records ?? []), ...(remote.records ?? [])]),
           createdAt: now,
           updatedAt: now,
         })
