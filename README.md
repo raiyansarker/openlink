@@ -176,6 +176,32 @@ stay with a signed-in human owner. Keys also cannot mint or manage keys: `requir
 `requireWorkspaceKeyManager` reject any key principal outright, so a leaked key cannot issue itself a
 wider one. Everything personal — `/me/*`, device sessions, invites addressed to you — is cookie-only.
 
+**Request links.** An app can ask for a key instead of telling people to make one. A link such as
+`/grant?kind=personal&name=Chrome%20extension&scopes=links%3Aread%2Clinks%3Awrite`
+opens a page that shows what is being asked for and creates the key once the person accepts. The
+query string *is* the request, and only `scopes` really matters:
+
+| Parameter | Meaning |
+|---|---|
+| `scopes` | The permissions, comma separated or repeated. Unknown names are ignored and listed on the page. |
+| `name` | What the key should be called; clipped to the 80-character limit. |
+| `app` | Who is asking. Shown to the person, never stored on the key. |
+| `kind` | `personal` or `workspace`, `personal` when absent. |
+
+A link says nothing about workspaces, on purpose: an app has no business choosing where a key may go.
+Both selectors start empty, and the person accepting picks the workspaces a personal key reaches (or
+the one workspace a workspace key belongs to). Nothing in a link grants anything by itself either —
+the page applies the same scope and role ceiling the server enforces, so a link can never create a
+key wider than the person accepting it. The create dialog offers the same link for whatever is in
+the form ("Copy request link"). `parseApiKeyGrant` and `buildApiKeyGrantLink` in
+`packages/contracts/src/api-keys/grant-link.ts` are the one implementation both sides use. Without a
+`scopes` parameter a link opens an explanation instead of a form.
+
+The link is read **on the server**, in the route's loader (`lib/apikeys/grant-page-fn.ts`): it parses
+the query string and loads the caller's workspaces in one server function, so the first paint is the
+finished page — permissions, both pickers already holding the person's workspaces, and the button.
+No loading state, no second round trip for the options.
+
 **Other settings.** Secrets start with `sk_`; only a hash is stored, and the list shows the first
 nine characters (`start`). Names are required, up to 80 characters. The plugin's per-key rate limit
 is off (its default is 10 requests a day). `lastRequest` is shown as "last used" and updated on every

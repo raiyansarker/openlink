@@ -278,6 +278,7 @@ export default function PersonalApiKeysSettingsFields() {
           isLoading: directoryStatus === 'loading',
         }}
         onCreate={create}
+        requestLink={{ kind: 'personal' }}
       />
     </VStack>
   )

@@ -232,6 +232,7 @@ export default function ApiKeysSettingsFields() {
         isOpen={createOpen}
         onOpenChange={setCreateOpen}
         onCreate={create}
+        requestLink={{ kind: 'workspace' }}
       />
     </VStack>
   )

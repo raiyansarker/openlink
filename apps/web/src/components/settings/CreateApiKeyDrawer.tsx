@@ -3,6 +3,7 @@ import { useForm } from '@tanstack/react-form'
 import { type } from 'arktype'
 import { Button } from '@astryxdesign/core/Button'
 import { MultiSelector } from '@astryxdesign/core/MultiSelector'
+import { useClipboard } from '@astryxdesign/core/hooks'
 import ResponsiveDetailSheet from '#/components/common/ResponsiveDetailSheet'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Text } from '@astryxdesign/core/Text'
@@ -11,9 +12,10 @@ import { VStack } from '@astryxdesign/core/VStack'
 import ApiKeyScopePicker from '#/components/settings/ApiKeyScopePicker'
 import ApiKeySecretField from '#/components/settings/ApiKeySecretField'
 import type { WorkspaceChoice } from '#/components/settings/ChangeApiKeyWorkspacesDialog'
-import type { ApiKeyScope } from '@openlink/contracts'
+import { buildApiKeyGrantLink, type ApiKeyGrantKind, type ApiKeyScope } from '@openlink/contracts'
 import { useOpenSession } from '#/hooks/use-open-session'
 import { fieldStatus, firstError, requiredText, submitWith } from '#/lib/forms/fields'
+import { buildUrl } from '#/lib/url/base-url'
 
 /** Everything a create request carries; a workspace key ignores `workspaces`. */
 export type CreateApiKeyInput = {
@@ -28,6 +30,11 @@ export type CreateApiKeyWorkspaces = {
   isLoading?: boolean
 }
 
+/** The grant a request link hands out, so the drawer can offer the link alongside the form. */
+export type ApiKeyRequestLinkTarget = {
+  kind: ApiKeyGrantKind
+}
+
 type CreateApiKeyDrawerProps = {
   isOpen: boolean
   onOpenChange: (open: boolean) => void
@@ -35,6 +42,11 @@ type CreateApiKeyDrawerProps = {
   workspaces?: CreateApiKeyWorkspaces
   /** Creates the key on the server and resolves with its one-time secret. */
   onCreate: (input: CreateApiKeyInput) => Promise<string>
+  /**
+   * Set when this page can hand the same grant to an app instead: the drawer then offers a
+   * request link built from whatever is in the form. Omitted, no link is offered.
+   */
+  requestLink?: ApiKeyRequestLinkTarget
 }
 
 const atLeastOne = (message: string) =>
@@ -54,9 +66,22 @@ export default function CreateApiKeyDrawer(props: CreateApiKeyDrawerProps) {
   return <CreateApiKeyForm key={session} {...props} />
 }
 
-function CreateApiKeyForm({ isOpen, onOpenChange, workspaces, onCreate }: CreateApiKeyDrawerProps) {
+function CreateApiKeyForm({ isOpen, onOpenChange, workspaces, onCreate, requestLink }: CreateApiKeyDrawerProps) {
   const [createdSecret, setCreatedSecret] = useState<string | null>(null)
   const needsWorkspaces = workspaces != null
+  const { copy, isCopied } = useClipboard()
+
+  /** The same grant as a link, so an app can send its own users here. Empty when not offered. */
+  const requestLinkFor = (values: { name: string; scopes: ApiKeyScope[]; workspaces: string[] }) =>
+    requestLink
+      ? buildUrl(
+          buildApiKeyGrantLink({
+            kind: requestLink.kind,
+            name: values.name.trim(),
+            scopes: values.scopes,
+          }),
+        )
+      : ''
 
   const form = useForm({
     defaultValues: {
@@ -125,15 +150,26 @@ function CreateApiKeyForm({ isOpen, onOpenChange, workspaces, onCreate }: Create
                     state.values.name.trim() !== '' &&
                       state.values.scopes.length > 0 &&
                       (!needsWorkspaces || state.values.workspaces.length > 0),
+                    requestLinkFor(state.values),
+                    state.values.scopes.length > 0,
                   ] as const
                 }
               >
-                {([error, isCreating, isReady]) => (
+                {([error, isCreating, isReady, requestLinkHref, hasScopes]) => (
                   <>
                     {error ? (
                       <Text type="supporting" weight="medium" aria-live="polite">
                         {error}
                       </Text>
+                    ) : null}
+                    {requestLinkHref ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        label={isCopied ? 'Link copied' : 'Copy request link'}
+                        isDisabled={!hasScopes}
+                        onClick={() => void copy(requestLinkHref)}
+                      />
                     ) : null}
                     <Button
                       variant="primary"
