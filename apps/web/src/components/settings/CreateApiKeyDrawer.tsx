@@ -2,31 +2,51 @@ import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { type } from 'arktype'
 import { Button } from '@astryxdesign/core/Button'
+import { MultiSelector } from '@astryxdesign/core/MultiSelector'
 import ResponsiveDetailSheet from '#/components/common/ResponsiveDetailSheet'
 import { HStack } from '@astryxdesign/core/HStack'
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from '@astryxdesign/core/SegmentedControl'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { VStack } from '@astryxdesign/core/VStack'
+import ApiKeyScopePicker from '#/components/settings/ApiKeyScopePicker'
 import ApiKeySecretField from '#/components/settings/ApiKeySecretField'
-import { ASSIGNABLE_WORKSPACE_ROLES as API_KEY_ASSIGNABLE_ROLES } from '#/lib/members/role-help'
+import type { WorkspaceChoice } from '#/components/settings/ChangeApiKeyWorkspacesDialog'
+import type { ApiKeyScope } from '@openlink/contracts'
 import { useOpenSession } from '#/hooks/use-open-session'
-import type { Role } from '#/lib/api/types'
-import { WORKSPACE_MEMBER_ROLE_HELP } from '#/lib/members/role-help'
-import { workspaceMemberRoleLabel } from '#/lib/members/role-label'
 import { fieldStatus, firstError, requiredText, submitWith } from '#/lib/forms/fields'
 
-const ApiKeySchema = type({ name: requiredText('Give the key a name.'), role: "'admin' | 'member' | 'viewer'" })
+/** Everything a create request carries; a workspace key ignores `workspaces`. */
+export type CreateApiKeyInput = {
+  name: string
+  scopes: ApiKeyScope[]
+  workspaces: string[]
+}
+
+/** Personal keys only: which workspaces the new key may reach. */
+export type CreateApiKeyWorkspaces = {
+  choices: WorkspaceChoice[]
+  isLoading?: boolean
+}
 
 type CreateApiKeyDrawerProps = {
   isOpen: boolean
   onOpenChange: (open: boolean) => void
+  /** Omitted for workspace keys, which reach the workspace they belong to. */
+  workspaces?: CreateApiKeyWorkspaces
   /** Creates the key on the server and resolves with its one-time secret. */
-  onCreate: (input: { name: string; role: Role }) => Promise<string>
+  onCreate: (input: CreateApiKeyInput) => Promise<string>
 }
+
+const atLeastOne = (message: string) =>
+  type('string[]').narrow((value, ctx) => value.length > 0 || ctx.reject({ message }))
+
+/** A grant is a name plus scopes; a personal key also names the workspaces it may reach. */
+const createApiKeySchema = (needsWorkspaces: boolean) =>
+  type({
+    name: requiredText('Give the key a name.'),
+    scopes: atLeastOne('Choose at least one scope.'),
+    workspaces: needsWorkspaces ? atLeastOne('Choose at least one workspace.') : type('string[]'),
+  })
 
 export default function CreateApiKeyDrawer(props: CreateApiKeyDrawerProps) {
   const session = useOpenSession(props.isOpen)
@@ -34,16 +54,27 @@ export default function CreateApiKeyDrawer(props: CreateApiKeyDrawerProps) {
   return <CreateApiKeyForm key={session} {...props} />
 }
 
-function CreateApiKeyForm({ isOpen, onOpenChange, onCreate }: CreateApiKeyDrawerProps) {
+function CreateApiKeyForm({ isOpen, onOpenChange, workspaces, onCreate }: CreateApiKeyDrawerProps) {
   const [createdSecret, setCreatedSecret] = useState<string | null>(null)
+  const needsWorkspaces = workspaces != null
 
   const form = useForm({
-    defaultValues: { name: '', role: 'member' as Role },
+    defaultValues: {
+      name: '',
+      scopes: [] as ApiKeyScope[],
+      workspaces: [] as string[],
+    },
     validators: {
-      onSubmit: ApiKeySchema,
+      onSubmit: createApiKeySchema(needsWorkspaces),
       onSubmitAsync: async ({ value }) => {
         try {
-          setCreatedSecret(await onCreate({ name: value.name.trim(), role: value.role }))
+          setCreatedSecret(
+            await onCreate({
+              name: value.name.trim(),
+              scopes: value.scopes,
+              workspaces: needsWorkspaces ? value.workspaces : [],
+            }),
+          )
           return undefined
         } catch (e) {
           return e instanceof Error ? e.message : 'Could not create the key.'
@@ -66,7 +97,7 @@ function CreateApiKeyForm({ isOpen, onOpenChange, onCreate }: CreateApiKeyDrawer
           ? 'This is the only time the full key is shown.'
           : 'Keys authenticate server-side scripts and integrations.'
       }
-      width={400}
+      width={440}
       purpose="form"
       hasFooterDivider
       footer={
@@ -86,11 +117,21 @@ function CreateApiKeyForm({ isOpen, onOpenChange, onCreate }: CreateApiKeyDrawer
                 label="Cancel"
                 onClick={() => onOpenChange(false)}
               />
-              <form.Subscribe selector={(state) => [firstError(state.errors), state.isSubmitting, state.values.name.trim() !== ''] as const}>
-                {([error, isCreating, hasName]) => (
+              <form.Subscribe
+                selector={(state) =>
+                  [
+                    firstError(state.errors),
+                    state.isSubmitting,
+                    state.values.name.trim() !== '' &&
+                      state.values.scopes.length > 0 &&
+                      (!needsWorkspaces || state.values.workspaces.length > 0),
+                  ] as const
+                }
+              >
+                {([error, isCreating, isReady]) => (
                   <>
                     {error ? (
-                      <Text type="supporting" weight="medium" role="alert">
+                      <Text type="supporting" weight="medium" aria-live="polite">
                         {error}
                       </Text>
                     ) : null}
@@ -98,7 +139,7 @@ function CreateApiKeyForm({ isOpen, onOpenChange, onCreate }: CreateApiKeyDrawer
                       variant="primary"
                       size="sm"
                       label="Create key"
-                      isDisabled={!hasName}
+                      isDisabled={!isReady}
                       isLoading={isCreating}
                       onClick={() => void form.handleSubmit()}
                     />
@@ -110,62 +151,65 @@ function CreateApiKeyForm({ isOpen, onOpenChange, onCreate }: CreateApiKeyDrawer
         </HStack>
       }
     >
-      <div>
-            {revealMode ? (
-              <VStack gap={4} hAlign="stretch" width="100%">
-                <Text color="secondary" type="supporting">
-                  Copy the key and store it somewhere secure. You cannot view it
-                  again after you close this panel.
-                </Text>
-                <ApiKeySecretField value={createdSecret ?? ''} />
-              </VStack>
-            ) : (
-              <form noValidate onSubmit={submitWith(form)}>
-                <VStack gap={6} hAlign="stretch" width="100%">
-                  <form.Field name="name">
-                    {(field) => (
-                      <TextInput
-                        label="Name"
-                        placeholder="e.g. Production"
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                        description="A label to recognize this key later."
-                        status={fieldStatus(field.state.meta.errors)}
-                        isRequired
-                        hasAutoFocus
-                        width="100%"
-                      />
-                    )}
-                  </form.Field>
-                  <form.Field name="role">
-                    {(field) => (
-                      <VStack gap={2} hAlign="stretch" width="100%">
-                        <Text weight="semibold">Workspace role</Text>
-                        <SegmentedControl
-                          label="Workspace role"
-                          value={field.state.value}
-                          onChange={(value) => field.handleChange(value as Role)}
-                          layout="fill"
-                          size="sm"
-                        >
-                          {API_KEY_ASSIGNABLE_ROLES.map((option) => (
-                            <SegmentedControlItem
-                              key={option}
-                              value={option}
-                              label={workspaceMemberRoleLabel(option)}
-                            />
-                          ))}
-                        </SegmentedControl>
-                        <Text type="supporting" color="secondary">
-                          {WORKSPACE_MEMBER_ROLE_HELP[field.state.value]}
-                        </Text>
-                      </VStack>
-                    )}
-                  </form.Field>
-                </VStack>
-              </form>
-            )}
-      </div>
+      {revealMode ? (
+        <VStack gap={4} hAlign="stretch" width="100%">
+          <Text color="secondary" type="supporting">
+            Copy the key and store it somewhere secure. You cannot view it
+            again after you close this panel.
+          </Text>
+          <ApiKeySecretField value={createdSecret ?? ''} />
+        </VStack>
+      ) : (
+        <form noValidate onSubmit={submitWith(form)}>
+          <VStack gap={6} hAlign="stretch" width="100%">
+            <form.Field name="name">
+              {(field) => (
+                <TextInput
+                  label="Name"
+                  placeholder="e.g. Production"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  description="A label to recognize this key later."
+                  status={fieldStatus(field.state.meta.errors)}
+                  isRequired
+                  hasAutoFocus
+                  width="100%"
+                />
+              )}
+            </form.Field>
+            <form.Field name="scopes">
+              {(field) => (
+                <ApiKeyScopePicker
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  isRequired
+                  description="What the key may do. Grouped by the part of the workspace each scope covers."
+                  status={fieldStatus(field.state.meta.errors)}
+                />
+              )}
+            </form.Field>
+            {workspaces ? (
+              <form.Field name="workspaces">
+                {(field) => (
+                  <MultiSelector
+                    label="Workspaces"
+                    options={workspaces.choices}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    placeholder="Choose workspaces"
+                    emptyText="You do not belong to any workspace yet."
+                    description="Which workspaces the key may reach. This is fixed when the key is created."
+                    isLoading={workspaces.isLoading}
+                    status={fieldStatus(field.state.meta.errors)}
+                    size="sm"
+                    width="100%"
+                  />
+                )}
+              </form.Field>
+            ) : null}
+          </VStack>
+        </form>
+      )}
     </ResponsiveDetailSheet>
   )
 }
