@@ -262,3 +262,7 @@ GitHub Actions (`.github/workflows/ci.yml`) on `main`, `backend`, and pull reque
 | Monorepo     | Turborepo |
 | Tooling      | Vite 8, Wrangler 4, oxlint, TypeScript |
 
+## License
+
+[MIT](LICENSE) © Raiyan Sarker
+
