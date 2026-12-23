@@ -179,7 +179,7 @@ async function composeInviteAccepted(
     message: brandEmail(env, {
       template: 'member-joined',
       props: {
-        recipientName: inviter.name?.trim() || undefined,
+        recipientName: inviter.name?.trim() || 'there',
         memberName: greeting(member),
         workspaceName: workspace.name,
         role: EmailFormat.role(joined.role),

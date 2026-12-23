@@ -1,9 +1,11 @@
+import type { EmailMessage } from '@openlink/email'
 import { Context, Data, type Effect } from 'effect'
 
 /** A fully rendered email, ready for any provider to send. */
 export type OutgoingEmail = {
   /** Sender, e.g. `OpenLink <no-reply@example.com>`. */
   from: string
+  message: EmailMessage
   to: string
   subject: string
   html: string

@@ -5,7 +5,7 @@ import type { EmailDeliveryError } from '../provider'
 import { sesProvider } from './ses'
 
 const env = { AWS_SES_ACCESS_KEY_ID: ' AKIDEXAMPLE ', AWS_SES_SECRET_ACCESS_KEY: 'secret\n', AWS_SES_REGION: 'eu-west-1 ' }
-const email = { from: 'OpenLink <no-reply@example.com>', to: 'ada@example.com', subject: 'Hi ✓', html: '<p>Hi</p>', text: 'Hi' }
+const email = { message: { template: 'welcome' as const, props: { name: 'Ada', dashboardUrl: 'https://example.com' } }, from: 'OpenLink <no-reply@example.com>', to: 'ada@example.com', subject: 'Hi ✓', html: '<p>Hi</p>', text: 'Hi' }
 const realFetch = globalThis.fetch
 
 afterEach(() => {

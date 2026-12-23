@@ -7,6 +7,7 @@ This package contains email-safe React Email templates. The templates intentiona
 | Template                               | Backend flow                                | Status              |
 | -------------------------------------- | ------------------------------------------- | ------------------- |
 | `workspace-invite`                     | Organization member invite and resend       | Ready               |
+| `member-joined`                        | Invite accepted notification               | Ready               |
 | `welcome`                              | New account/workspace onboarding            | Ready               |
 | `email-verification`                   | Better Auth email verification              | Ready               |
 | `password-reset`                       | Better Auth password reset                  | Ready               |
@@ -28,4 +29,36 @@ Each template accepts optional `baseUrl` and `logoUrl` props. `baseUrl` is used 
 
 ## Sending
 
-`renderEmail(message)` turns an `EmailMessage` (`{ template, props }`) into a subject, HTML and plain text. The web app never sends inline: it starts a run of the `openlink-email` Cloudflare Workflow (`EmailWorkflow` in `apps/web/src/server/email/`), which renders the email and delivers it through Amazon SES in production (Mailtrap Local under `vite dev`), retrying transient failures. Every email is rate limited per recipient, per IP and app-wide before it is queued (`apps/web/src/server/email/limits.ts`).
+`renderEmail(message)` turns an `EmailMessage` (`{ template, props }`) into a subject, HTML and plain text. The web app never sends inline: it starts a run of the `openlink-email` Cloudflare Workflow (`EmailWorkflow` in `apps/web/src/server/email/`), which renders the email and delivers it through Loops or Amazon SES in production (Mailtrap Local under `vite dev`), retrying transient failures. Every email is rate limited per recipient, per IP and app-wide before it is queued (`apps/web/src/server/email/limits.ts`).
+
+### Enable Loops in production
+
+Verify your sending domain in Loops. Publish six transactional emails with their own subjects, senders and content. Loops renders these hosted templates. SES and Mailtrap use the React Email versions.
+
+| Template | Data variables |
+| --- | --- |
+| welcome | name, dashboardUrl |
+| workspace-invite | workspaceName, inviterName, role, inviteUrl, expiresAt |
+| member-joined | recipientName (optional), memberName, workspaceName, role, workspaceUrl |
+| email-verification | name, verifyUrl, expiresIn |
+| password-reset | name, resetUrl, expiresIn |
+| security-alert | name, event, device, location, occurredAt, securityUrl |
+
+All templates also receive `baseUrl` and `logoUrl`. Use the corresponding URL variable for each action button.
+
+From `apps/web`, run `bunx wrangler secret put LOOPS_API_KEY` and enter the key at the prompt. Set `LOOPS_TRANSACTIONAL_IDS` as a JSON object in the Worker’s production variables. Replace each empty string with its published transactional ID.
+
+```json
+{
+  "LOOPS_TRANSACTIONAL_IDS": {
+    "welcome": "",
+    "workspace-invite": "",
+    "member-joined": "",
+    "email-verification": "",
+    "password-reset": "",
+    "security-alert": ""
+  }
+}
+```
+
+Loops takes priority once the key and all six IDs are present. To switch back to SES, remove the ID mapping and redeploy with the SES settings intact. The workflow retries transient failures with the same idempotency key. It never switches providers after a failed send within an attempt.

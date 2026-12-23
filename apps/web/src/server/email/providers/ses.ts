@@ -11,7 +11,7 @@ const RETRYABLE_ERRORS = new Set(['TooManyRequestsException', 'LimitExceededExce
 const errorType = (response: Response) => response.headers.get('x-amzn-errortype')?.split(':')[0] ?? ''
 
 /**
- * Amazon SES (API v2 `SendEmail`), the production provider. Requests are signed with
+ * Amazon SES (API v2 `SendEmail`), the fallback provider. Requests are signed with
  * SigV4 by `aws4fetch`, which runs on Workers without the AWS SDK.
  * Needs `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY` (an IAM access key allowed
  * `ses:SendEmail`) and `AWS_SES_REGION`;
