@@ -1,3 +1,5 @@
+// Initialize the server schema scope during Worker startup, before lazy imports.
+import './lib/arktype'
 import handler from '@tanstack/react-start/server-entry'
 
 import { effectRuntime } from '#/server/effect/runtime'
