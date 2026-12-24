@@ -6,7 +6,7 @@
 		"nodejs_compat",
 		"enable_request_signal"
 	],
-	// Wraps the TanStack Start handler and hosts the email workflow.
+	// Wraps the TanStack Start handler and hosts the domain and email workflows.
 	"main": "src/server.ts",
 	// Reachable only through the custom domain: no *.workers.dev URL, no per-version preview URLs.
 	// Set here because dashboard toggles are reset by the next deploy.
@@ -42,6 +42,11 @@
 		"EMAIL_FROM": "OpenLink <no-reply@raiyansarker.com>"
 	},
 	"workflows": [
+		{
+			"name": "openlink-domain-verification",
+			"binding": "DOMAIN_VERIFICATION",
+			"class_name": "DomainVerificationWorkflow"
+		},
 		{
 			// One run per outgoing email: render, then send with retries (see src/server/email/workflow.ts).
 			"name": "openlink-email",

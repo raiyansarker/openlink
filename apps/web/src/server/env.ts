@@ -3,6 +3,7 @@ import type { AnalyticsEngineDataset, D1Database } from '@cloudflare/workers-typ
 import type { OpenLinkDomainEnv } from '@openlink/domain'
 import type { EmailTemplateName } from '@openlink/email'
 
+import type { VerificationParams } from './domain/verification'
 import type { EmailEvent } from './email/events'
 
 export type WorkerBindings = OpenLinkDomainEnv & {
@@ -13,6 +14,7 @@ export type WorkerBindings = OpenLinkDomainEnv & {
   /** Caps password attempts on protected links (3 per minute per link and IP). */
   LINK_PASSWORD_LIMITER: RateLimit
   /** Outgoing email. `EmailDispatch` starts a run per email event (`EmailWorkflow`), which builds the email from D1 and sends it. */
+  DOMAIN_VERIFICATION?: Workflow<VerificationParams>
   EMAIL_WORKFLOW?: Workflow<EmailEvent>
   LOOPS_API_KEY?: string
   LOOPS_DOMAIN_READY_ID?: string
