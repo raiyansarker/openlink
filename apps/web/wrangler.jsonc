@@ -49,7 +49,7 @@
 	],
 	"triggers": {
 		// Hourly: delete rate-limit windows that have ended (src/server/scheduled.ts).
-		"crons": ["0 * * * *"]
+		"crons": ["0 * * * *", "0 9 * * MON"]
 	},
 	"ratelimits": [
 		{

@@ -4,6 +4,7 @@ import { Button } from '@astryxdesign/core/Button'
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu'
 import { Heading } from '@astryxdesign/core/Heading'
 import { HStack } from '@astryxdesign/core/HStack'
+import { Switch } from '@astryxdesign/core/Switch'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { VStack } from '@astryxdesign/core/VStack'
@@ -133,6 +134,7 @@ export default function GeneralSettingsFields() {
     [membersQuery.data],
   )
   const updateWorkspace = useMutation(orpc.organizations.updateOrganization.mutationOptions({ onSuccess: refreshWorkspaces }))
+  const updateDigest = useMutation(orpc.organizations.updateOrganization.mutationOptions({ onSuccess: refreshWorkspaces }))
   const deleteWorkspace = useMutation(orpc.organizations.deleteOrganization.mutationOptions({ onSuccess: refreshWorkspaces }))
   const { transferOwnership } = usePeopleMutations(activeOrg.id)
 
@@ -148,7 +150,10 @@ export default function GeneralSettingsFields() {
       }
       try {
         await updateWorkspace.mutateAsync({ ...input, body: changes })
-        if (changes.slug) ActiveWorkspace.remember(changes.slug)
+        if (changes.slug) {
+          ActiveWorkspace.remember(changes.slug)
+          await navigate({ to: '/settings/general', search: { workspace: changes.slug }, replace: true })
+        }
         form.reset(next)
         notify.info('Workspace settings saved.')
       } catch (e) {
@@ -403,6 +408,27 @@ export default function GeneralSettingsFields() {
           </form.Subscribe>
         </VStack>
       </form>
+
+      <SettingsBlock title="Email notifications">
+        <Switch
+          label="Weekly analytics digest"
+          description="Email verified workspace owners a summary of the previous week’s clicks every Monday."
+          value={activeOrg.weeklyAnalyticsDigest ?? true}
+          isDisabled={!isOwner}
+          disabledMessage={!isOwner ? 'Only the workspace owner can change this setting.' : undefined}
+          isLoading={updateDigest.isPending}
+          labelPosition="start"
+          labelSpacing="spread"
+          width="100%"
+          changeAction={async (checked) => {
+            try {
+              await updateDigest.mutateAsync({ ...input, body: { weeklyAnalyticsDigest: checked } })
+            } catch (error) {
+              notify.error(apiErrorMessage(error, 'Could not save the digest setting.'))
+            }
+          }}
+        />
+      </SettingsBlock>
 
       <VStack hAlign="stretch" width="100%" paddingBlockStart={4}>
         <SettingsBlock title="Danger zone">

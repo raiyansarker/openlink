@@ -11,6 +11,7 @@ export const Organization = type({
   slug: 'string',
   /** Uploaded logo, served from this app. */
   'logoUrl?': 'string',
+  'weeklyAnalyticsDigest?': 'boolean',
   createdAt: 'string',
 })
 
@@ -98,6 +99,7 @@ export const UpdateMemberRoleRequest = type({
 })
 
 export const UpdateOrganizationRequest = type({
+  'weeklyAnalyticsDigest?': 'boolean',
   'name?': 'string>=1',
   'slug?': /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
   /** A file replaces the logo; `null` (in a JSON body) removes it; leave it out to keep it. */

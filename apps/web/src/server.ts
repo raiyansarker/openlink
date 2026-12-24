@@ -1,6 +1,6 @@
 import handler from '@tanstack/react-start/server-entry'
 
-import { getDb } from '#/server/db'
+import { effectRuntime } from '#/server/effect/runtime'
 import { runScheduled } from '#/server/scheduled'
 
 /**
@@ -12,6 +12,6 @@ export { EmailWorkflow } from '#/server/email/workflow'
 export default {
   fetch: handler.fetch,
   scheduled(controller: ScheduledController, _env: unknown, ctx: ExecutionContext) {
-    ctx.waitUntil(runScheduled(controller, getDb))
+    ctx.waitUntil(effectRuntime.runPromise(runScheduled(controller)))
   },
 }

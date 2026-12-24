@@ -3,11 +3,14 @@ import { organization, organizationInvite, organizationMember, user, verificatio
 import type { EmailMessage } from '@openlink/email'
 import { createEmailVerificationToken } from 'better-auth/api'
 import { and, desc, eq, gt, inArray, like } from 'drizzle-orm'
+import { Effect } from 'effect'
 
+import { Db } from '../effect/services/db'
 import type { WorkerBindings } from '../env'
 import type { EmailEvent } from './events'
 import { EmailFormat } from './format'
 import type { EmailDraft } from './job'
+import { composeWeeklyDigest } from './weekly-digest'
 
 /** Better Auth's verification and reset links are valid for one hour. */
 const LINK_LIFETIME_SECONDS = 60 * 60
@@ -21,6 +24,7 @@ export type ComposedEmail = { to: string; message: EmailMessage }
 
 /** Why an event became no email. Logged; never an error, since nothing is wrong. */
 export type SkipReason =
+  | 'digest_disabled_or_empty'
   | 'user_deleted'
   | 'already_verified'
   | 'no_reset_token'
@@ -67,6 +71,22 @@ async function latestResetToken(db: OpenLinkDb, userId: string, now: Date) {
  * verified, the reset was used up, or the invite was revoked, accepted or has expired.
  */
 export async function composeEmail(db: OpenLinkDb, env: Env, event: EmailEvent, now = new Date()): Promise<ComposedEmail | SkipReason> {
+  if (event.type === 'weekly-analytics-digest') {
+    const digest = await Effect.runPromise(composeWeeklyDigest(event).pipe(Effect.provideService(Db, db)))
+    if (typeof digest === 'string') return digest
+    const slug = encodeURIComponent(digest.workspaceSlug)
+    return {
+      to: digest.to,
+      message: brandEmail(env, {
+        template: 'weekly-analytics-digest',
+        props: {
+          ...digest.props,
+          analyticsUrl: new URL(`/w/${slug}/analytics`, env.BETTER_AUTH_URL).href,
+          settingsUrl: new URL(`/settings/general?workspace=${slug}`, env.BETTER_AUTH_URL).href,
+        },
+      }),
+    }
+  }
   if (event.type === 'workspace-invite') {
     const [invite] = await db
       .select({ email: organizationInvite.email, role: organizationInvite.role, expiresAt: organizationInvite.expiresAt, acceptedAt: organizationInvite.acceptedAt, workspace: organization.name })

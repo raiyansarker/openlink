@@ -75,7 +75,7 @@ export function createWorkspace(input: { userId: string; name: string; slug?: st
  * the old one is deleted only once the row no longer points at it.
  * Resolves to null when the workspace does not exist.
  */
-export function updateWorkspace(input: { organizationId: string; name?: string; slug?: string; logo?: Blob | null }) {
+export function updateWorkspace(input: { organizationId: string; name?: string; slug?: string; logo?: Blob | null; weeklyAnalyticsDigest?: boolean }) {
   return Effect.gen(function* () {
     const before = yield* getOrganizationById(input.organizationId)
     if (!before) return null
@@ -85,6 +85,7 @@ export function updateWorkspace(input: { organizationId: string; name?: string; 
       ...(input.name !== undefined ? { name: input.name } : {}),
       ...(input.slug !== undefined ? { slug: input.slug } : {}),
       ...(input.logo !== undefined ? { logoKey: newLogoKey } : {}),
+      ...(input.weeklyAnalyticsDigest !== undefined ? { weeklyAnalyticsDigest: input.weeklyAnalyticsDigest } : {}),
     }).pipe(
       Effect.flatMap((row) => (row ? Effect.succeed(row) : Effect.fail(new WorkspaceGone()))),
       Effect.onError(() => MediaStore.removeQuietly(newLogoKey)),

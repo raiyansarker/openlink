@@ -17,6 +17,8 @@ import WorkspaceInviteEmail, {
   type WorkspaceInviteEmailProps,
 } from "../emails/workspace-invite";
 
+import WeeklyAnalyticsDigestEmail, { type WeeklyAnalyticsDigestEmailProps } from "../emails/weekly-analytics-digest";
+
 /** Every email the backend can send. `props` are exactly the template's props. */
 export type EmailMessage =
   | { template: "welcome"; props: WelcomeEmailProps }
@@ -24,7 +26,8 @@ export type EmailMessage =
   | { template: "email-verification"; props: EmailVerificationEmailProps }
   | { template: "password-reset"; props: PasswordResetEmailProps }
   | { template: "security-alert"; props: SecurityAlertEmailProps }
-  | { template: "member-joined"; props: MemberJoinedEmailProps };
+  | { template: "member-joined"; props: MemberJoinedEmailProps }
+  | { template: "weekly-analytics-digest"; props: WeeklyAnalyticsDigestEmailProps };
 
 export type EmailTemplateName = EmailMessage["template"];
 
@@ -36,6 +39,8 @@ export type RenderedEmail = {
 
 function subjectFor(message: EmailMessage): string {
   switch (message.template) {
+    case "weekly-analytics-digest":
+      return `Weekly analytics for ${message.props.workspaceName}`;
     case "welcome":
       return "Welcome to OpenLink";
     case "workspace-invite":
@@ -55,6 +60,8 @@ function elementFor(message: EmailMessage): ReactElement {
   switch (message.template) {
     case "welcome":
       return <WelcomeEmail {...message.props} />;
+    case "weekly-analytics-digest":
+      return <WeeklyAnalyticsDigestEmail {...message.props} />;
     case "workspace-invite":
       return <WorkspaceInviteEmail {...message.props} />;
     case "email-verification":
