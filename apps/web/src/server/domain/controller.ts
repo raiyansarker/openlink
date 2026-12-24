@@ -12,6 +12,7 @@ import {
   removeCustomDomain,
 } from './service'
 import { DomainLinks } from './domain-links'
+import { watchDomain } from './watch'
 import { requireDomain } from './guards'
 
 export const domainsController = {
@@ -31,6 +32,7 @@ export const domainsController = {
       DomainTaken: () => Effect.fail(errors.CONFLICT({ message: 'That domain is already connected to a workspace' })),
       BackendError: () => Effect.fail(errors.BAD_REQUEST({ message: 'Unable to register domain' })),
     }))
+    yield* watchDomain(row, 'added')
     yield* audit(session, {
       organizationId: input.params.organizationId,
       action: 'domain.added',
@@ -53,6 +55,7 @@ export const domainsController = {
     const linkCount = yield* DomainLinks.countFor(organizationId, domainId)
     const removed = yield* removeCustomDomain(domainId, organizationId)
     if (!removed) return yield* Effect.fail(errors.NOT_FOUND({ message: 'Domain not found' }))
+    if (!domain.activeAt) yield* watchDomain(domain, 'removed')
     yield* audit(session, {
       organizationId,
       action: 'domain.removed',
@@ -66,6 +69,7 @@ export const domainsController = {
     yield* requireOrgMemberEffect(input.params.organizationId, 'domains:write')
     const row = yield* requireDomain(input.params.organizationId, input.params.domainId)
     const updated = yield* refreshCustomDomain(input.params.domainId)
+    if (updated && !row.activeAt) yield* watchDomain(updated, 'checked')
     return toDomainDto(updated ?? row, yield* DomainLinks.countFor(input.params.organizationId, row.id))
   }),
 }
