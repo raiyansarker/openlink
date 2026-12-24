@@ -1,4 +1,4 @@
-import { Column, Heading, Row, Section, Text } from "@react-email/components";
+import { Heading, Section, Text } from "@react-email/components";
 import { DetailRow, DetailTable, EmailButton, EmailHeading, EmailLayout, emailStyles, type EmailLayoutProps } from "../src/email-ui";
 
 export type WeeklyAnalyticsDigestEmailProps = Pick<EmailLayoutProps, "baseUrl" | "logoUrl"> & {
@@ -8,7 +8,9 @@ export type WeeklyAnalyticsDigestEmailProps = Pick<EmailLayoutProps, "baseUrl" |
   previousClicks: string;
   comparison: string;
   peakSummary: string;
-  dailyClicks: { day: string; clicks: string; bar: string }[];
+  dailyTrend: string;
+  earlyWeek: string;
+  lateWeek: string;
   topLinks: { title: string; clicks: string }[];
   analyticsUrl: string;
   settingsUrl: string;
@@ -21,11 +23,9 @@ const preview: WeeklyAnalyticsDigestEmailProps = {
   previousClicks: "96",
   comparison: "33.3% more clicks than the previous week",
   peakSummary: "Busiest day: Friday · 30 clicks",
-  dailyClicks: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, index) => {
-    const counts = [12, 19, 25, 16, 30, 8, 18];
-    const segments = Math.floor(counts[index] / 3);
-    return { day, clicks: String(counts[index]), bar: "█".repeat(segments) };
-  }),
+  dailyTrend: "▃ ▅ ▆ ▄ █ ▂ ▄",
+  earlyWeek: "Mon\u00A012 · Tue\u00A019 · Wed\u00A025 · Thu\u00A016",
+  lateWeek: "Fri\u00A030 · Sat\u00A08 · Sun\u00A018",
   topLinks: [{ title: "Product launch", clicks: "79" }, { title: "Documentation", clicks: "49" }],
   analyticsUrl: "https://openlink.example/w/north-studio/analytics",
   settingsUrl: "https://openlink.example/settings/general?workspace=north-studio",
@@ -41,20 +41,16 @@ export default function WeeklyAnalyticsDigestEmail(props: WeeklyAnalyticsDigestE
         <DetailRow label="Previous week" value={props.previousClicks} />
       </DetailTable>
       <Text style={emailStyles.mutedText}>{props.comparison}</Text>
-      <Heading as="h2" style={{ fontSize: "18px", margin: "24px 0 8px" }}>Clicks by day</Heading>
-      <Text style={{ ...emailStyles.mutedText, margin: "0 0 8px" }}>{props.peakSummary}</Text>
-      <Section>
-        {props.dailyClicks.map(({ day, clicks, bar }) => (
-          <Row key={day}>
-            <Column width="22%"><Text style={{ fontSize: "13px", margin: "5px 0" }}>{day}</Text></Column>
-            <Column width="53%">
-              <Text aria-hidden="true" style={{ fontFamily: "monospace", fontSize: "13px", margin: "5px 0", color: "#cc4209" }}>
-                {bar}
-              </Text>
-            </Column>
-            <Column align="right" width="25%"><Text style={{ fontSize: "13px", fontWeight: "bold", margin: "5px 0" }}>{clicks}</Text></Column>
-          </Row>
-        ))}
+      <Heading as="h2" style={{ fontSize: "18px", margin: "24px 0 8px" }}>Daily click trend</Heading>
+      <Section style={{ backgroundColor: "#f3f4f6", borderRadius: "8px", padding: "14px 16px" }}>
+        <Text style={{ ...emailStyles.mutedText, margin: 0 }}>Monday to Sunday</Text>
+        <Text aria-hidden="true" style={{ fontFamily: "monospace", fontSize: "26px", lineHeight: "40px", margin: "4px 0", color: "#cc4209", whiteSpace: "nowrap" }}>
+          {props.dailyTrend}
+        </Text>
+        <Text style={{ ...emailStyles.text, fontSize: "13px", margin: "8px 0 0" }}>
+          {props.earlyWeek}<br />{props.lateWeek}
+        </Text>
+        <Text style={{ ...emailStyles.mutedText, margin: "8px 0 0" }}>{props.peakSummary}</Text>
       </Section>
       <Heading as="h2" style={{ fontSize: "18px", margin: "24px 0 8px" }}>Top links by clicks</Heading>
       <DetailTable>

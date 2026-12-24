@@ -45,11 +45,9 @@ test('digest includes only complete UTC weeks and the recipient workspace analyt
     message: { template: 'weekly-analytics-digest', props: {
       workspaceName: 'North Studio', clicks: '2', previousClicks: '1', comparison: '100% more clicks than the previous week',
       peakSummary: 'Peak of 1 click on 2 days',
-      dailyClicks: [
-        { day: 'Mon', clicks: '1', bar: '██████████' },
-        ...['Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => ({ day, clicks: '0', bar: '\u200B' })),
-        { day: 'Sun', clicks: '1', bar: '██████████' },
-      ],
+      dailyTrend: '█ ⎽ ⎽ ⎽ ⎽ ⎽ █',
+      earlyWeek: 'Mon\u00A01 · Tue\u00A00 · Wed\u00A00 · Thu\u00A00',
+      lateWeek: 'Fri\u00A00 · Sat\u00A00 · Sun\u00A01',
       topLinks: [{ title: 'Launch', clicks: '2' }],
       settingsUrl: 'https://app.example.com/settings/general?workspace=north-studio',
     } },

@@ -11,6 +11,7 @@ import { EmailFormat } from './format'
 const DAY = 86_400_000
 const WEEK = 7 * DAY
 const BATCH_SIZE = 50
+const TREND_BARS = ['⎽', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█']
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 type DigestEvent = Extract<EmailEvent, { type: 'weekly-analytics-digest' }>
 
@@ -106,14 +107,16 @@ export async function composeWeeklyDigest(
   const peakSummary = busiestDays.length === 1
     ? `Busiest day: ${busiestDays[0]} · ${peakCount}`
     : `Peak of ${peakCount} on ${busiestDays.length} days`
-  const dailyClicks = WEEKDAYS.map((day, index) => {
-    const count = counts.get(start.getTime() + index * DAY) ?? 0
-    // Use full blocks for a consistent bar height across email fonts.
-    const segments = count === 0 ? 0 : Math.max(1, Math.floor(count / peak * 10))
-    // Loops rejects empty strings in required array fields.
-    const bar = '█'.repeat(segments) || '\u200B'
-    return { day: day.slice(0, 3), clicks: format.format(count), bar }
-  })
+  const dailyClicks = WEEKDAYS.map((day, index) => ({
+    day: day.slice(0, 3),
+    clicks: counts.get(start.getTime() + index * DAY) ?? 0,
+  }))
+  // Seven bottom-aligned glyphs fit in the hosted email without a remote image.
+  const dailyTrend = dailyClicks.map(({ clicks }) =>
+    TREND_BARS[clicks === 0 ? 0 : Math.max(1, Math.floor(clicks / peak * 8))],
+  ).join(' ')
+  const formatDays = (days: typeof dailyClicks) =>
+    days.map(({ day, clicks }) => `${day}\u00A0${format.format(clicks)}`).join(' · ')
 
   return {
     to: owner.email,
@@ -126,7 +129,9 @@ export async function composeWeeklyDigest(
         previousClicks: format.format(lastTotal),
         comparison,
         peakSummary,
-        dailyClicks,
+        dailyTrend,
+        earlyWeek: formatDays(dailyClicks.slice(0, 4)),
+        lateWeek: formatDays(dailyClicks.slice(4)),
         topLinks: topLinks.map((row) => ({ title: row.title || row.slug, clicks: format.format(row.clicks) })),
         analyticsUrl: new URL(`/w/${encodeURIComponent(owner.slug)}/analytics`, env.BETTER_AUTH_URL).href,
         settingsUrl: new URL(`/settings/general?workspace=${encodeURIComponent(owner.slug)}`, env.BETTER_AUTH_URL).href,
