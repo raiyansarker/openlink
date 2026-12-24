@@ -1,5 +1,5 @@
 import { link, linkClick, organization, organizationMember, user } from '@openlink/db/schema'
-import { and, count, desc, eq, exists, gt, gte, lt, sql } from 'drizzle-orm'
+import { and, count, countDistinct, desc, eq, exists, gt, gte, lt, sql } from 'drizzle-orm'
 import { Effect } from 'effect'
 
 import { operation, type BackendError } from '../effect/operations'
@@ -7,7 +7,6 @@ import { Bindings } from '../effect/services/bindings'
 import { Db } from '../effect/services/db'
 import { ServerLog } from '../observability/server-log'
 import type { EmailEvent } from './events'
-import { EmailFormat } from './format'
 import type { EmailDraft } from './job'
 
 const DAY = 86_400_000
@@ -117,7 +116,7 @@ export const composeWeeklyDigest = Effect.fn('email.composeWeeklyDigest')(functi
   const clicks = count()
   // The click timestamp is stored in milliseconds. Group into UTC day starts.
   const day = sql<number>`cast(${linkClick.occurredAt} / ${DAY} as integer) * ${DAY}`
-  const [days, previous, topLinks] = yield* Effect.all([
+  const [days, previous, topLinks, [reach]] = yield* Effect.all([
     operation('email.digest.dailyClicks', () => db.select({ day, clicks }).from(linkClick)
       .where(and(scope, gte(linkClick.occurredAt, start), lt(linkClick.occurredAt, end)))
       .groupBy(day)),
@@ -129,6 +128,11 @@ export const composeWeeklyDigest = Effect.fn('email.composeWeeklyDigest')(functi
       .groupBy(link.id)
       .orderBy(desc(clicks), link.id)
       .limit(3)),
+    // Count across the entire week so repeat visitors on different days count once.
+    operation('email.digest.reach', () => db.select({
+      uniqueVisitors: countDistinct(linkClick.visitorHash),
+      linksClicked: countDistinct(linkClick.linkId),
+    }).from(linkClick).where(and(scope, gte(linkClick.occurredAt, start), lt(linkClick.occurredAt, end)))),
   ], { concurrency: 3 })
   const total = days.reduce((sum, row) => sum + row.clicks, 0)
   if (!total) return 'digest_disabled_or_empty'
@@ -136,19 +140,26 @@ export const composeWeeklyDigest = Effect.fn('email.composeWeeklyDigest')(functi
   const format = new Intl.NumberFormat('en-US')
   const lastTotal = previous[0].clicks
   const difference = total - lastTotal
-  const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 }).format(Math.abs(difference) / (lastTotal || 1))
+  const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
+  const change = percent.format(Math.abs(difference) / (lastTotal || 1))
   const comparison = lastTotal === 0
     ? 'No clicks recorded the previous week'
     : difference === 0
       ? 'Same as the previous week'
-      : `${percent} ${difference > 0 ? 'more' : 'fewer'} clicks than the previous week`
+      : `${change} ${difference > 0 ? 'more' : 'fewer'} clicks than the previous week`
 
+  const trend = lastTotal === 0
+    ? 'No clicks last week'
+    : difference === 0
+      ? 'Unchanged from last week'
+      : `${difference > 0 ? 'Up' : 'Down'} ${change} from ${format.format(lastTotal)} last week`
+  const dates = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
   const counts = new Map(days.map((row) => [row.day, row.clicks]))
   const peak = Math.max(...days.map((row) => row.clicks))
   const busiestDays = WEEKDAYS.filter((_, index) => counts.get(start.getTime() + index * DAY) === peak)
   const peakCount = `${format.format(peak)} ${peak === 1 ? 'click' : 'clicks'}`
   const peakSummary = busiestDays.length === 1
-    ? `Busiest day: ${busiestDays[0]} · ${peakCount}`
+    ? `${busiestDays[0]} led with ${peakCount}`
     : `Peak of ${peakCount} on ${busiestDays.length} days`
   const dailyClicks = WEEKDAYS.map((day, index) => ({
     day: day.slice(0, 3),
@@ -162,7 +173,10 @@ export const composeWeeklyDigest = Effect.fn('email.composeWeeklyDigest')(functi
     workspaceSlug: owner.slug,
     props: {
       workspaceName: owner.name,
-      period: `${EmailFormat.date(start)} – ${EmailFormat.date(new Date(event.weekEnd - DAY))}`,
+      period: dates.formatRange(start, new Date(event.weekEnd - DAY)),
+      trend,
+      uniqueVisitors: format.format(reach.uniqueVisitors),
+      linksClicked: format.format(reach.linksClicked),
       clicks: format.format(total),
       previousClicks: format.format(lastTotal),
       comparison,
@@ -171,7 +185,11 @@ export const composeWeeklyDigest = Effect.fn('email.composeWeeklyDigest')(functi
       ...formatHostedClickChart(dailyClicks),
       earlyWeek: formatDays(dailyClicks.slice(0, 4)),
       lateWeek: formatDays(dailyClicks.slice(4)),
-      topLinks: topLinks.map((row) => ({ title: row.title || row.slug, clicks: format.format(row.clicks) })),
+      topLinks: topLinks.map((row) => ({
+        title: row.title?.trim() || row.slug,
+        clicks: format.format(row.clicks),
+        share: row.clicks / total < 0.001 ? '<0.1%' : percent.format(row.clicks / total),
+      })),
     },
   }
 })

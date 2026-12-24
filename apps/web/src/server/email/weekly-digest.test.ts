@@ -50,6 +50,7 @@ test('digest includes only complete UTC weeks and the recipient workspace analyt
     to: 'ada@example.com',
     message: { template: 'weekly-analytics-digest', props: {
       workspaceName: 'North Studio', clicks: '2', previousClicks: '1', comparison: '100% more clicks than the previous week',
+      uniqueVisitors: '1', linksClicked: '1', trend: 'Up 100% from 1 last week',
       peakSummary: 'Peak of 1 click on 2 days',
       dailyClicks: [
         { day: 'Mon', clicks: 1 },
@@ -61,7 +62,7 @@ test('digest includes only complete UTC weeks and the recipient workspace analyt
       chartCounts: expect.stringContaining('0'),
       earlyWeek: 'Mon\u00A01 · Tue\u00A00 · Wed\u00A00 · Thu\u00A00',
       lateWeek: 'Fri\u00A00 · Sat\u00A00 · Sun\u00A01',
-      topLinks: [{ title: 'Launch', clicks: '2' }],
+      topLinks: [{ title: 'Launch', clicks: '2', share: '100%' }],
       settingsUrl: 'https://app.example.com/settings/general?workspace=north-studio',
     } },
   })
@@ -80,6 +81,24 @@ test('Loops digest reflects tied peaks, quiet days and missing links', async () 
   const dailyClicks = props.dailyClicks.map((day, i) => ({ ...day, clicks: i === 2 ? 1200 : 600 }))
   expect(digestVariables({ ...props, dailyClicks })).toMatchObject({
     monHeight: '44', monColor: '#b6c1cf', wedHeight: '88', wedClicks: '1,200', wedLabelColor: '#cc4209',
+  })
+})
+
+test('digest measures reach and link share across the whole week with no previous clicks', async () => {
+  const db = await setup()
+  await db.delete(linkClick).where(eq(linkClick.id, 'c0'))
+  await db.insert(link).values({
+    id: 'l3', organizationId: 'o1', slug: 'docs', destinationUrl: 'https://example.com', createdAt: now, updatedAt: now,
+  })
+  await db.insert(linkClick).values({
+    id: 'extra', organizationId: 'o1', linkId: 'l3', occurredAt: new Date('2026-12-20'),
+    visitorHash: 'another', channel: 'direct', device: 'desktop', browser: 'Chrome', os: 'macOS', delivery: 'redirect',
+  })
+  expect(await composeEmail(db, env, event)).toMatchObject({
+    message: { props: {
+      uniqueVisitors: '2', linksClicked: '2', trend: 'No clicks last week', peakSummary: 'Sunday led with 2 clicks',
+      topLinks: [{ title: 'Launch', clicks: '2', share: '66.7%' }, { title: 'docs', clicks: '1', share: '33.3%' }],
+    } },
   })
 })
 

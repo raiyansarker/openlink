@@ -14,6 +14,9 @@ export type WeeklyAnalyticsDigestEmailProps = Pick<EmailLayoutProps, "baseUrl" |
   period: string;
   clicks: string;
   previousClicks: string;
+  trend: string;
+  uniqueVisitors: string;
+  linksClicked: string;
   comparison: string;
   peakSummary: string;
   dailyClicks: DailyClicks[];
@@ -22,7 +25,7 @@ export type WeeklyAnalyticsDigestEmailProps = Pick<EmailLayoutProps, "baseUrl" |
   chartCounts: string;
   earlyWeek: string;
   lateWeek: string;
-  topLinks: { title: string; clicks: string }[];
+  topLinks: { title: string; clicks: string; share: string }[];
   analyticsUrl: string;
   settingsUrl: string;
 };
@@ -30,11 +33,14 @@ export type WeeklyAnalyticsDigestEmailProps = Pick<EmailLayoutProps, "baseUrl" |
 const preview: WeeklyAnalyticsDigestEmailProps = {
   workspaceName: "North Studio",
   logoUrl: "https://olnk.tech/logo192.png",
-  period: "December 14–20, 2026",
+  period: "Dec 14–20, 2026",
   clicks: "1,284",
   previousClicks: "1,036",
+  trend: "Up 23.9% from 1,036 last week",
+  uniqueVisitors: "912",
+  linksClicked: "18",
   comparison: "23.9% more clicks than the previous week",
-  peakSummary: "Busiest day: Friday · 320 clicks",
+  peakSummary: "Friday led with 320 clicks",
   dailyClicks: [
     { day: "Mon", clicks: 128 },
     { day: "Tue", clicks: 196 },
@@ -50,9 +56,9 @@ const preview: WeeklyAnalyticsDigestEmailProps = {
   earlyWeek: "Mon 128 · Tue 196 · Wed 305 · Thu 240",
   lateWeek: "Fri 320 · Sat 95 · Sun 0",
   topLinks: [
-    { title: "Product launch", clicks: "713" },
-    { title: "Documentation", clicks: "358" },
-    { title: "Get started", clicks: "213" },
+    { title: "Product launch", clicks: "713", share: "55.5%" },
+    { title: "Documentation", clicks: "358", share: "27.9%" },
+    { title: "Get started", clicks: "109", share: "8.5%" },
   ],
   analyticsUrl: "https://openlink.example/w/north-studio/analytics",
   settingsUrl: "https://openlink.example/settings/general?workspace=north-studio",
