@@ -17,3 +17,4 @@ export type {
   EmailTemplateName,
   RenderedEmail,
 } from "./render";
+export { digestVariables } from "../emails/weekly-analytics-digest";
