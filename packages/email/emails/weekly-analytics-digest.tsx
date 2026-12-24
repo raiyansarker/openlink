@@ -14,7 +14,7 @@ import {
   Text,
 } from "@react-email/components";
 import { barColor, barWidth } from "../src/digest-bars";
-import { colors, type EmailLayoutProps } from "../src/email-ui";
+import { colors, EmailFooter, type EmailLayoutProps } from "../src/email-ui";
 
 type DailyClicks = { day: string; clicks: number };
 
@@ -41,6 +41,7 @@ export type WeeklyAnalyticsDigestEmailProps = Pick<EmailLayoutProps, "baseUrl" |
 
 const preview: WeeklyAnalyticsDigestEmailProps = {
   workspaceName: "North Studio",
+  baseUrl: "https://openlink.example",
   logoUrl: "https://olnk.tech/logo192.png",
   period: "Dec 14–20, 2026",
   clicks: "1,284",
@@ -253,12 +254,10 @@ export default function WeeklyAnalyticsDigestEmail(input: WeeklyAnalyticsDigestE
               >
                 View full analytics
               </Link>
-              <Text style={{ ...label, marginTop: 16 }}>
-                <Link href={data.settingsUrl} style={{ color: muted, textDecoration: "underline" }}>
-                  Manage digest settings
-                </Link>
-              </Text>
             </Section>
+            <EmailFooter baseUrl={data.baseUrl} digestSettingsUrl={data.settingsUrl}>
+              You received this email from OpenLink because you own {data.workspaceName} and weekly digests are enabled for this workspace.
+            </EmailFooter>
           </Section>
         </Container>
       </Body>
