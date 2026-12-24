@@ -48,19 +48,19 @@ export async function deliverEmail(
     const provider = yield* EmailProvider
     // The instance id is stable across retries of this email, so providers that support it de-duplicate.
     yield* provider.send(
-      { from: env.EMAIL_FROM ?? '', to: composed.to, subject: rendered.subject, html: rendered.html, text: rendered.text },
+      { from: env.EMAIL_FROM ?? '', ...composed, ...rendered },
       { idempotencyKey: instanceId },
     )
     ServerLog.info('email.sent', { type: event.type, instanceId, provider: provider.name })
     return null
   }).pipe(
+    Effect.provide(providerLayer),
     Effect.catchTag('EmailDeliveryError', (error) =>
       Effect.sync((): DeliveryFailure => {
         ServerLog.error(error.retryable ? 'email.send_retry' : 'email.send_dropped', error, { type: event.type, instanceId })
         return { retryable: error.retryable, reason: error.message.split(': ')[0] || 'Email delivery failed' }
       }),
     ),
-    Effect.provide(providerLayer),
   )
   return Effect.runPromise(program)
 }

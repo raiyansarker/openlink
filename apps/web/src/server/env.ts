@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
 import type { AnalyticsEngineDataset, D1Database } from '@cloudflare/workers-types'
 import type { OpenLinkDomainEnv } from '@openlink/domain'
+import type { EmailTemplateName } from '@openlink/email'
 
 import type { EmailEvent } from './email/events'
 
@@ -13,6 +14,8 @@ export type WorkerBindings = OpenLinkDomainEnv & {
   LINK_PASSWORD_LIMITER: RateLimit
   /** Outgoing email. `EmailDispatch` starts a run per email event (`EmailWorkflow`), which builds the email from D1 and sends it. */
   EMAIL_WORKFLOW?: Workflow<EmailEvent>
+  LOOPS_API_KEY?: string
+  LOOPS_TRANSACTIONAL_IDS?: Partial<Record<EmailTemplateName, string>>
   /** Amazon SES credentials (Worker secrets) for production email. Not needed under `vite dev`, which sends to Mailtrap Local. */
   AWS_SES_ACCESS_KEY_ID?: string
   AWS_SES_SECRET_ACCESS_KEY?: string

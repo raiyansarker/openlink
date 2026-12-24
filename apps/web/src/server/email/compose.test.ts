@@ -94,6 +94,9 @@ describe('composeEmail', () => {
     const email = await composeEmail(db, env, { type: 'invite-accepted', inviteId: 'i1', memberUserId: 'u2' }, NOW)
     expect(typeof email !== 'string' && email.to).toBe('ada@example.com')
     expect(props(email)).toMatchObject({ recipientName: 'Ada', memberName: 'Grace Hopper', workspaceName: 'Acme', role: 'Member', workspaceUrl: 'https://app.example.com/w/acme' })
+    await db.update(user).set({ name: ' ' }).where(eq(user.id, 'u1'))
+    const unnamed = await composeEmail(db, env, { type: 'invite-accepted', inviteId: 'i1', memberUserId: 'u2' }, NOW)
+    expect(props(unnamed)).toMatchObject({ recipientName: 'there' })
     // An API key sent it, or it was never accepted.
     expect(await composeEmail(db, env, { type: 'invite-accepted', inviteId: 'i2', memberUserId: 'u2' }, NOW)).toBe('no_inviter')
     expect(await composeEmail(db, env, { type: 'invite-accepted', inviteId: 'i3', memberUserId: 'u2' }, NOW)).toBe('invite_gone')
