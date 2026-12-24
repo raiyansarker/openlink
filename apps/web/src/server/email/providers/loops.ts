@@ -1,4 +1,4 @@
-import type { EmailTemplateName } from '@openlink/email'
+import { digestVariables, type EmailTemplateName } from '@openlink/email'
 import { Effect } from 'effect'
 
 import { Bindings } from '../../effect/services/bindings'
@@ -34,7 +34,10 @@ export const loopsProvider = Effect.gen(function* () {
               body: JSON.stringify({
                 email: to,
                 transactionalId,
-                dataVariables: message.props,
+                // Keep the editor template usable during the MJML cutover.
+                dataVariables: message.template === 'weekly-analytics-digest'
+                  ? { ...message.props, ...digestVariables(message.props) }
+                  : message.props,
                 addToAudience: false,
               }),
             }),

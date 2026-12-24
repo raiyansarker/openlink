@@ -68,3 +68,9 @@ Loops takes priority once the key and all six IDs are present. To switch back to
 Workspace owners can turn the digest on or off under **Settings → General → Email notifications**. It starts on for new and existing workspaces. The Monday 09:00 UTC schedule queues a digest for verified owners of enabled workspaces with clicks in the previous complete UTC week.
 
 For Loops, publish the weekly analytics digest template and add its ID as `weekly-analytics-digest` in `LOOPS_TRANSACTIONAL_IDS`. The template receives `workspaceName`, `period`, `clicks`, `previousClicks`, `comparison`, `peakSummary`, `chartRows` (padded monochrome and accent sections for each chart row), `chartLabels`, `chartCounts`, `earlyWeek`, `lateWeek`, `topLinks` (an array of `{ title, clicks }`), `analyticsUrl`, `settingsUrl`, `baseUrl`, and `logoUrl`. Existing transactional email continues to work before that ID is set. The weekly schedule skips queuing digests when the Loops key exists but the digest ID is missing.
+
+### Import the React digest into Loops
+
+From this package, run `bun scripts/export-weekly-digest.ts > /tmp/openlink-weekly-digest.mjml`. Import that file into a new transactional draft using **Bring your own MJML**. The export uses the React layout with Loops variables for the numbers, bar dimensions, colors, link rows and destinations. The provider includes both the existing editor fields and the MJML variables during migration.
+
+Before switching the weekly template ID, preview a zero day, tied peaks and a workspace with one link. Verify that Loops substitutes variables in inline styles and height attributes, hides unused rows and preserves dashboard links. Publish only after checking an inbox preview.

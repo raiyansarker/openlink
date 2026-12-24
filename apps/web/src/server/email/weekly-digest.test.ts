@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { link, linkClick, organization, organizationMember, user } from '@openlink/db/schema'
+import { digestVariables } from '@openlink/email'
 import { eq } from 'drizzle-orm'
 import { Effect } from 'effect'
 import { Bindings } from '../effect/services/bindings'
@@ -63,6 +64,22 @@ test('digest includes only complete UTC weeks and the recipient workspace analyt
       topLinks: [{ title: 'Launch', clicks: '2' }],
       settingsUrl: 'https://app.example.com/settings/general?workspace=north-studio',
     } },
+  })
+})
+
+test('Loops digest reflects tied peaks, quiet days and missing links', async () => {
+  const result = await composeEmail(await setup(), env, event)
+  if (typeof result === 'string' || result.message.template !== 'weekly-analytics-digest') throw new Error('Missing digest')
+  const props = result.message.props
+  expect(digestVariables(props)).toMatchObject({
+    monHeight: '88', monColor: '#cc4209', sunHeight: '88', sunColor: '#cc4209',
+    tueHeight: '0', tueColor: 'transparent', tueClicks: '0',
+    topLink1Title: 'Launch', topLink1Display: 'table-row', topLink2Display: 'none', topLink3Display: 'none',
+    analyticsUrl: props.analyticsUrl, settingsUrl: props.settingsUrl,
+  })
+  const dailyClicks = props.dailyClicks.map((day, i) => ({ ...day, clicks: i === 2 ? 1200 : 600 }))
+  expect(digestVariables({ ...props, dailyClicks })).toMatchObject({
+    monHeight: '44', monColor: '#b6c1cf', wedHeight: '88', wedClicks: '1,200', wedLabelColor: '#cc4209',
   })
 })
 
