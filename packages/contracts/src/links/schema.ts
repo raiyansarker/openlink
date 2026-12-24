@@ -1,4 +1,4 @@
-import { type } from '../arktype'
+import { type } from 'arktype'
 
 import { HttpUrl } from '../schema-utils'
 import { DomainIdPath } from '../domains/schema'

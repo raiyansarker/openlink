@@ -1,8 +1,5 @@
-// Initialize schema scopes during Worker startup, while code generation is still
-// allowed: our own jitless scope, and the contract definitions oRPC builds on
-// ArkType's global scope, which a per-scope setting cannot reach.
+// Initialize the server schema scope during Worker startup, before lazy imports.
 import './lib/arktype'
-import '@openlink/contracts'
 import handler from '@tanstack/react-start/server-entry'
 
 import { effectRuntime } from '#/server/effect/runtime'
