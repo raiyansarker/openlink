@@ -8,6 +8,7 @@ import type { EmailTemplateName } from '@openlink/email'
 export type EmailEvent =
   | { type: 'email-verification'; userId: string }
   | { type: 'password-reset'; userId: string }
+  | { type: 'domain-ready'; domainId: string; memberId: string }
   | { type: 'welcome'; userId: string }
   | { type: 'weekly-analytics-digest'; memberId: string; weekEnd: number }
   /**
@@ -28,7 +29,7 @@ export function templateFor(event: EmailEvent): EmailTemplateName {
   return event.type
 }
 
-const EVENT_TYPES = new Set<string>(['email-verification', 'password-reset', 'welcome', 'password-changed', 'workspace-invite', 'invite-accepted', 'weekly-analytics-digest'])
+const EVENT_TYPES = new Set<string>(['domain-ready', 'email-verification', 'password-reset', 'welcome', 'password-changed', 'workspace-invite', 'invite-accepted', 'weekly-analytics-digest'])
 
 /** Run params are untyped JSON; a run started by an older deploy may carry another shape. */
 export function isEmailEvent(value: unknown): value is EmailEvent {
@@ -37,6 +38,7 @@ export function isEmailEvent(value: unknown): value is EmailEvent {
   if (typeof event.type !== 'string' || !EVENT_TYPES.has(event.type)) return false
   if (event.type === 'workspace-invite') return typeof event.inviteId === 'string'
   if (event.type === 'invite-accepted') return typeof event.inviteId === 'string' && typeof event.memberUserId === 'string'
+  if (event.type === 'domain-ready') return typeof event.domainId === 'string' && typeof event.memberId === 'string'
   if (event.type === 'weekly-analytics-digest') return typeof event.memberId === 'string' && typeof event.weekEnd === 'number' && Number.isSafeInteger(event.weekEnd)
   return typeof event.userId === 'string'
 }

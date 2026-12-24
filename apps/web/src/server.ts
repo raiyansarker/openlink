@@ -9,9 +9,10 @@ import { effectRuntime } from '#/server/effect/runtime'
 import { runScheduled } from '#/server/scheduled'
 
 /**
- * Worker entry. TanStack Start serves HTTP; the same Worker hosts the email workflow and
+ * Worker entry. TanStack Start serves HTTP; the same Worker hosts the domain and email workflows and
  * runs the crons in `wrangler.jsonc`. `main` points here, and Workflow classes must be exported from it.
  */
+export { DomainVerificationWorkflow } from '#/server/domain/workflow'
 export { EmailWorkflow } from '#/server/email/workflow'
 
 export default {

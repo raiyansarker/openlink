@@ -1,5 +1,5 @@
 import type { OpenLinkDb } from '@openlink/db'
-import { organization, organizationInvite, organizationMember, user, verification } from '@openlink/db/schema'
+import { customDomain, organization, organizationInvite, organizationMember, user, verification } from '@openlink/db/schema'
 import type { EmailMessage } from '@openlink/email'
 import { createEmailVerificationToken } from 'better-auth/api'
 import { and, desc, eq, gt, inArray, like } from 'drizzle-orm'
@@ -24,6 +24,7 @@ export type ComposedEmail = { to: string; message: EmailMessage }
 
 /** Why an event became no email. Logged; never an error, since nothing is wrong. */
 export type SkipReason =
+  | 'domain_not_ready_or_owner_gone'
   | 'digest_disabled_or_empty'
   | 'user_deleted'
   | 'already_verified'
@@ -71,6 +72,29 @@ async function latestResetToken(db: OpenLinkDb, userId: string, now: Date) {
  * verified, the reset was used up, or the invite was revoked, accepted or has expired.
  */
 export async function composeEmail(db: OpenLinkDb, env: Env, event: EmailEvent, now = new Date()): Promise<ComposedEmail | SkipReason> {
+  if (event.type === 'domain-ready') {
+    const [domain] = await db
+      .select({ hostname: customDomain.hostname, name: organization.name, slug: organization.slug, email: user.email })
+      .from(customDomain)
+      .innerJoin(organization, eq(organization.id, customDomain.organizationId))
+      .innerJoin(organizationMember, eq(organizationMember.organizationId, organization.id))
+      .innerJoin(user, eq(user.id, organizationMember.userId))
+      .where(and(
+        eq(customDomain.id, event.domainId), eq(customDomain.readiness, 'active'),
+        eq(organizationMember.id, event.memberId), eq(organizationMember.role, 'owner'), eq(user.emailVerified, true),
+      )).limit(1)
+    if (!domain) return 'domain_not_ready_or_owner_gone'
+    return {
+      to: domain.email,
+      message: brandEmail(env, {
+        template: 'domain-ready',
+        props: {
+          hostname: domain.hostname, workspaceName: domain.name,
+          workspaceUrl: new URL(`/w/${encodeURIComponent(domain.slug)}`, env.BETTER_AUTH_URL).href,
+        },
+      }),
+    }
+  }
   if (event.type === 'weekly-analytics-digest') {
     const digest = await Effect.runPromise(composeWeeklyDigest(event).pipe(Effect.provideService(Db, db)))
     if (typeof digest === 'string') return digest

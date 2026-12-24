@@ -8,24 +8,27 @@ export const loopsProvider = Effect.gen(function* () {
   const bindings = yield* Bindings
   const key = bindings.LOOPS_API_KEY?.trim()
   const ids = bindings.LOOPS_TRANSACTIONAL_IDS
-  const templates = {
+  const required = {
     welcome: ids?.welcome?.trim(),
     'workspace-invite': ids?.['workspace-invite']?.trim(),
     'member-joined': ids?.['member-joined']?.trim(),
     'email-verification': ids?.['email-verification']?.trim(),
     'password-reset': ids?.['password-reset']?.trim(),
     'security-alert': ids?.['security-alert']?.trim(),
-  } satisfies Record<Exclude<EmailTemplateName, 'weekly-analytics-digest'>, string | undefined>
-  if (!key || Object.values(templates).some((id) => !id)) return yield* new EmailProviderUnavailable({ provider: 'loops' })
+  } satisfies Record<Exclude<EmailTemplateName, 'weekly-analytics-digest' | 'domain-ready'>, string | undefined>
+  if (!key || Object.values(required).some((id) => !id)) return yield* new EmailProviderUnavailable({ provider: 'loops' })
 
+  const templates = {
+    ...required,
+    'weekly-analytics-digest': ids?.['weekly-analytics-digest']?.trim(),
+    'domain-ready': ids?.['domain-ready']?.trim() || bindings.LOOPS_DOMAIN_READY_ID?.trim(),
+  }
   return {
     name: 'loops',
     send: ({ to, message }, { idempotencyKey }) =>
       Effect.gen(function* () {
-        const transactionalId = message.template === 'weekly-analytics-digest'
-          ? ids?.['weekly-analytics-digest']?.trim()
-          : templates[message.template]
-        if (!transactionalId) return yield* new EmailDeliveryError({ message: 'Loops weekly digest template ID is missing', retryable: false })
+        const transactionalId = templates[message.template]
+        if (!transactionalId) return yield* new EmailDeliveryError({ message: `Loops ${message.template} template ID is missing`, retryable: false })
         const response = yield* Effect.tryPromise({
           try: () =>
             fetch('https://app.loops.so/api/v1/transactional', {

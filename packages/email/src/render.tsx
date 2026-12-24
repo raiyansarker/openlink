@@ -1,3 +1,4 @@
+import DomainReadyEmail, { type DomainReadyEmailProps } from "../emails/domain-ready";
 import { render } from "@react-email/render";
 import type { ReactElement } from "react";
 import EmailVerificationEmail, {
@@ -21,6 +22,7 @@ import WeeklyAnalyticsDigestEmail, { type WeeklyAnalyticsDigestEmailProps } from
 
 /** Every email the backend can send. `props` are exactly the template's props. */
 export type EmailMessage =
+  | { template: "domain-ready"; props: DomainReadyEmailProps }
   | { template: "welcome"; props: WelcomeEmailProps }
   | { template: "workspace-invite"; props: WorkspaceInviteEmailProps }
   | { template: "email-verification"; props: EmailVerificationEmailProps }
@@ -39,6 +41,8 @@ export type RenderedEmail = {
 
 function subjectFor(message: EmailMessage): string {
   switch (message.template) {
+    case "domain-ready":
+      return "Your custom domain is live";
     case "weekly-analytics-digest":
       return `Weekly analytics for ${message.props.workspaceName}`;
     case "welcome":
@@ -58,6 +62,8 @@ function subjectFor(message: EmailMessage): string {
 
 function elementFor(message: EmailMessage): ReactElement {
   switch (message.template) {
+    case "domain-ready":
+      return <DomainReadyEmail {...message.props} />;
     case "welcome":
       return <WelcomeEmail {...message.props} />;
     case "weekly-analytics-digest":

@@ -64,7 +64,10 @@ export const EmailDispatchLive = Layer.effect(
           if (!workflow) return ServerLog.warn('email.workflow_missing', { type: event.type })
           if (!to.trim()) return ServerLog.warn('email.no_recipient', { type: event.type })
           if (!(yield* withinLimits(to, event, origin))) return
-          yield* Effect.tryPromise(() => workflow.create({ params: event })).pipe(
+          yield* Effect.tryPromise(() => workflow.create({
+            ...(event.type === 'domain-ready' ? { id: `domain-ready-${event.domainId}-${event.memberId}` } : {}),
+            params: event,
+          })).pipe(
             Effect.catch((error) => Effect.sync(() => ServerLog.error('email.dispatch_failed', error, { type: event.type }))),
           )
         }),

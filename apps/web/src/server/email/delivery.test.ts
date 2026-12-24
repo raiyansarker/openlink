@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { organization, organizationInvite, organizationMember, user, verification } from '@openlink/db/schema'
+import { customDomain, organization, organizationInvite, organizationMember, user, verification } from '@openlink/db/schema'
 import { eq } from 'drizzle-orm'
 import { Effect, Layer } from 'effect'
 import type { WorkerBindings } from '../env'
@@ -103,6 +103,38 @@ describe('production email selection', () => {
       addToAudience: false,
       dataVariables: { name: 'Ada', dashboardUrl: 'https://app.example.com/dashboard' },
     })
+  })
+
+  test('domain activation goes only to the current verified owner while the domain is active', async () => {
+    const { deps: { db } } = await setup()
+    const now = new Date()
+    await db.insert(organization).values({ id: 'org', name: 'Acme', slug: 'acme', createdAt: now, updatedAt: now })
+    await db.insert(organizationMember).values({ id: 'owner', userId: 'u1', organizationId: 'org', role: 'owner', joinedAt: now })
+    await db.insert(customDomain).values({
+      id: 'd', organizationId: 'org', hostname: 'go.example.com', provider: 'cloudflare',
+      readiness: 'active', activeAt: now, createdAt: now, updatedAt: now,
+    })
+    const requests = captureRequests(200)
+    const send = () => deliverEmail({ ...loops, LOOPS_DOMAIN_READY_ID: 'domain-id' },
+      { type: 'domain-ready', domainId: 'd', memberId: 'owner' }, 'domain-d', { db })
+    expect(await send()).toBeNull()
+    expect(await requests[0].json()).toMatchObject({
+      email: 'ada@example.com', transactionalId: 'domain-id', addToAudience: false,
+      dataVariables: {
+        hostname: 'go.example.com', workspaceName: 'Acme', workspaceUrl: env.BETTER_AUTH_URL + '/w/acme', baseUrl: env.BETTER_AUTH_URL,
+      },
+    })
+    await db.update(user).set({ emailVerified: false })
+    await send()
+    await db.update(user).set({ emailVerified: true })
+    await db.update(organizationMember).set({ role: 'member' })
+    await send()
+    await db.update(organizationMember).set({ role: 'owner' })
+    await db.update(customDomain).set({ readiness: 'pending' })
+    await send()
+    await db.delete(customDomain)
+    await send()
+    expect(requests).toHaveLength(1)
   })
 
   test('routes auth and workspace events from SQLite to the corresponding Loops templates', async () => {

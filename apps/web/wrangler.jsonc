@@ -6,7 +6,7 @@
 		"nodejs_compat",
 		"enable_request_signal"
 	],
-	// Wraps the TanStack Start handler and hosts the email workflow.
+	// Wraps the TanStack Start handler and hosts the domain and email workflows.
 	"main": "src/server.ts",
 	// Reachable only through the custom domain: no *.workers.dev URL, no per-version preview URLs.
 	// Set here because dashboard toggles are reset by the next deploy.
@@ -36,10 +36,17 @@
 	// Retain the production Loops template mapping across deploys.
 	"keep_vars": true,
 	"vars": {
+		// Keep the existing dashboard-managed template map intact.
+		"LOOPS_DOMAIN_READY_ID": "cmy20ovd90n7q0kx8lcjly29r",
 		// SES sender (not a secret). The address or domain must be verified in Amazon SES.
 		"EMAIL_FROM": "OpenLink <no-reply@raiyansarker.com>"
 	},
 	"workflows": [
+		{
+			"name": "openlink-domain-verification",
+			"binding": "DOMAIN_VERIFICATION",
+			"class_name": "DomainVerificationWorkflow"
+		},
 		{
 			// One run per outgoing email: render, then send with retries (see src/server/email/workflow.ts).
 			"name": "openlink-email",
