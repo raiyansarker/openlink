@@ -1,4 +1,4 @@
-import { type } from 'arktype'
+import { type } from './arktype'
 
 /** HTTP(S) URL — ArkType `string.url` cannot be exported to OpenAPI JSON Schema. */
 export const HttpUrl = type(/^https?:\/\/\S+$/)
