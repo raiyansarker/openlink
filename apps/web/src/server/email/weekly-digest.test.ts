@@ -50,7 +50,14 @@ test('digest includes only complete UTC weeks and the recipient workspace analyt
     message: { template: 'weekly-analytics-digest', props: {
       workspaceName: 'North Studio', clicks: '2', previousClicks: '1', comparison: '100% more clicks than the previous week',
       peakSummary: 'Peak of 1 click on 2 days',
-      dailyTrend: '█ ⎽ ⎽ ⎽ ⎽ ⎽ █',
+      dailyClicks: [
+        { day: 'Mon', clicks: 1 },
+        ...['Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => ({ day, clicks: 0 })),
+        { day: 'Sun', clicks: 1 },
+      ],
+      chartRows: expect.arrayContaining([expect.objectContaining({ highlighted: '\u00A0██\u00A0' })]),
+      chartLabels: expect.stringContaining('Sun'),
+      chartCounts: expect.stringContaining('0'),
       earlyWeek: 'Mon\u00A01 · Tue\u00A00 · Wed\u00A00 · Thu\u00A00',
       lateWeek: 'Fri\u00A00 · Sat\u00A00 · Sun\u00A01',
       topLinks: [{ title: 'Launch', clicks: '2' }],

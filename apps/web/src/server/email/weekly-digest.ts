@@ -13,7 +13,6 @@ import type { EmailDraft } from './job'
 const DAY = 86_400_000
 const WEEK = 7 * DAY
 const BATCH_SIZE = 50
-const TREND_BARS = ['⎽', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█']
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 type DigestEvent = Extract<EmailEvent, { type: 'weekly-analytics-digest' }>
 type DigestProps = Extract<EmailDraft, { template: 'weekly-analytics-digest' }>['props']
@@ -21,6 +20,35 @@ type DigestReport = {
   to: string
   workspaceSlug: string
   props: Omit<DigestProps, 'analyticsUrl' | 'settingsUrl'>
+}
+
+/** Fixed-width lines keep the graph aligned in the Loops editor's monospace text. */
+export function formatHostedClickChart(days: DigestProps['dailyClicks']) {
+  const cell = (text: string) => text.padStart(Math.floor((4 + text.length) / 2), '\u00A0').padEnd(4, '\u00A0')
+  const peak = Math.max(...days.map(({ clicks }) => clicks))
+  const peakIndex = days.findIndex(({ clicks }) => clicks === peak)
+  const heights = days.map(({ clicks }) => clicks ? Math.max(1, Math.round(clicks / peak * 8)) : 0)
+  const chartRows = Array.from({ length: 8 }, (_, row) => {
+    const cells = heights.map((height) => cell(height >= 8 - row ? '██' : ''))
+    // Required Loops values must contain a non-whitespace character.
+    return {
+      mutedLeft: cells.slice(0, peakIndex).join('') + '\u200B',
+      highlighted: cells[peakIndex],
+      mutedRight: cells.slice(peakIndex + 1).join('') + '\u200B',
+    }
+  })
+  // Loops pads each colored text span, so reserve the same gaps on the caption lines.
+  const formatCaption = (cells: string[]) => [
+    cells.slice(0, peakIndex).join(''),
+    cells[peakIndex],
+    cells.slice(peakIndex + 1).join(''),
+  ].join('\u00A0')
+  const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 0 })
+  return {
+    chartRows,
+    chartLabels: formatCaption(days.map(({ day }) => cell(day))),
+    chartCounts: formatCaption(days.map(({ clicks }) => cell(clicks <= 9999 ? String(clicks) : compact.format(clicks)))),
+  }
 }
 
 /** Monday at midnight UTC, including when the schedule runs later that morning. */
@@ -126,10 +154,6 @@ export const composeWeeklyDigest = Effect.fn('email.composeWeeklyDigest')(functi
     day: day.slice(0, 3),
     clicks: counts.get(start.getTime() + index * DAY) ?? 0,
   }))
-  // Seven bottom-aligned glyphs fit in the hosted email without a remote image.
-  const dailyTrend = dailyClicks.map(({ clicks }) =>
-    TREND_BARS[clicks === 0 ? 0 : Math.max(1, Math.floor(clicks / peak * 8))],
-  ).join(' ')
   const formatDays = (days: typeof dailyClicks) =>
     days.map(({ day, clicks }) => `${day}\u00A0${format.format(clicks)}`).join(' · ')
 
@@ -143,7 +167,8 @@ export const composeWeeklyDigest = Effect.fn('email.composeWeeklyDigest')(functi
       previousClicks: format.format(lastTotal),
       comparison,
       peakSummary,
-      dailyTrend,
+      dailyClicks,
+      ...formatHostedClickChart(dailyClicks),
       earlyWeek: formatDays(dailyClicks.slice(0, 4)),
       lateWeek: formatDays(dailyClicks.slice(4)),
       topLinks: topLinks.map((row) => ({ title: row.title || row.slug, clicks: format.format(row.clicks) })),
