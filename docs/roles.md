@@ -20,7 +20,7 @@ Three kinds of callers share these rules:
 
 Neither kind of key carries a role of its own. A key is a **set of scopes**, and
 its effective permission is the intersection of those scopes, its owner's live
-permission, and the workspaces it was granted. See "API keys" in the README.
+permission, and the workspaces it was granted. See [API keys](api-keys.md).
 
 The role enum lives in one place in the database
 (`packages/db/src/schema/orgs.ts`) and is mirrored by the API contract. All
