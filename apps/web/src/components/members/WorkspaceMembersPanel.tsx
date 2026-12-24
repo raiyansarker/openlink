@@ -17,6 +17,7 @@ import { usePeopleMutations, useWorkspacePeople } from '#/hooks/use-members'
 import type { Person } from '#/lib/members/people'
 import { useOrganization } from '#/contexts/OrganizationContext'
 import { usePermissions } from '#/hooks/use-permissions'
+import { useNotify } from '#/hooks/use-notify'
 import { workspaceMemberRoleLabel } from '#/lib/members/role-label'
 import InviteMemberDrawer from './InviteMemberDrawer'
 import MemberDetailDrawer from './MemberDetailDrawer'
@@ -39,16 +40,18 @@ export default function WorkspaceMembersPanel() {
   const query = useWorkspacePeople(organizationId, { includeInvites: canManage })
   const members = query.people
   const mutations = usePeopleMutations(organizationId)
-  const [actionError, setActionError] = useState<string | null>(null)
+  const notify = useNotify()
   /**
-   * Row actions share one error line. This only wraps them for error handling:
-   * each action runs a `usePeopleMutations` mutation, which refreshes the member
-   * and invite lists itself, so nothing is invalidated here.
+   * Row actions share one error channel. This only wraps them for error
+   * handling: each action runs a `usePeopleMutations` mutation, which refreshes
+   * the member and invite lists itself, so nothing is invalidated here.
+   *
+   * Failures go to an error toast, which stays until dismissed, rather than a
+   * line under the table the person has scrolled away from.
    */
   const action = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
-    onMutate: () => setActionError(null),
-    onError: (error) => setActionError(apiErrorMessage(error)),
+    onError: (error) => notify.error(apiErrorMessage(error)),
   })
   const [searchQuery, setSearchQuery] = useState('')
   const [detailMember, setDetailMember] = useState<Person | null>(null)
@@ -94,7 +97,10 @@ export default function WorkspaceMembersPanel() {
 
   const resendInvite = (person: Person) => {
     if (person.kind !== 'invite') return
-    action.mutate(() => mutations.resendInvite.mutateAsync({ params: { organizationId, inviteId: person.inviteId } }))
+    action.mutate(async () => {
+      await mutations.resendInvite.mutateAsync({ params: { organizationId, inviteId: person.inviteId } })
+      notify.info(`Invite resent to ${person.email}.`)
+    })
   }
 
   const submitInvite = async (email: string, role: Role) => {
@@ -227,12 +233,6 @@ export default function WorkspaceMembersPanel() {
           <Button size="sm" variant="secondary" label="Try again" onClick={() => void query.refetch()} />
         </VStack>
       ) : null}
-      {actionError ? (
-        <Text type="supporting" weight="medium" role="alert">
-          {actionError}
-        </Text>
-      ) : null}
-
       {query.isSuccess && rows.length === 0 ? (
         <Text type="supporting" color="secondary">
           No members match your search.
