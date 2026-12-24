@@ -1,4 +1,4 @@
-import { type } from '../arktype'
+import { type } from 'arktype'
 
 export const DeviceSession = type({
   id: 'string',

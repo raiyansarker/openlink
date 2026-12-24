@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { type } from '#/lib/arktype'
+import { type } from 'arktype'
 import { Avatar } from '@astryxdesign/core/Avatar'
 import { Button } from '@astryxdesign/core/Button'
 import { ClickableCard } from '@astryxdesign/core/ClickableCard'

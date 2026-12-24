@@ -1,4 +1,4 @@
-import { type } from '../arktype'
+import { type } from 'arktype'
 
 import { LinkHistoryQuery, LinkHistoryResponse } from '../activity/schema'
 import { EmptyResponse } from '../system/schema'

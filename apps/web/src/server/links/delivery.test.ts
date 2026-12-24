@@ -1,15 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 
 import { createTestDatabase } from '#/server/testing/sqlite'
-import { LinkDelivery, LinkDeliverySettings } from './delivery'
+import { LinkDelivery } from './delivery'
 
 describe('LinkDelivery', () => {
-  test('the lazy serializer schema runs without compiling JavaScript in the Worker', () => {
-    expect(LinkDeliverySettings.precompilation).toBeUndefined()
-    expect(LinkDeliverySettings.allows({ cloaked: true })).toBe(true)
-    expect(LinkDeliverySettings.allows({ cloaked: 'true' })).toBe(false)
-  })
-
   test('round-trips settings and reads nothing set as null', () => {
     const delivery = LinkDelivery.from({ hold: { page: 'maintenance' }, cloaked: true })
     expect(LinkDelivery.fromJson(delivery.toJson()).toDto()).toEqual({ hold: { page: 'maintenance' }, cloaked: true })

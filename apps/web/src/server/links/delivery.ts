@@ -1,5 +1,5 @@
 import { LinkHold, LinkTargeting, SocialPreview } from '@openlink/contracts'
-import { type } from '#/lib/arktype'
+import { type } from 'arktype'
 
 /** The delivery settings stored in `link.delivery_json`. */
 export const LinkDeliverySettings = type({

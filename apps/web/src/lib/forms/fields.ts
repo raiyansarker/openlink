@@ -1,4 +1,4 @@
-import { type } from '#/lib/arktype'
+import { type } from 'arktype'
 
 /*
  * ArkType building blocks for form fields. Each field fails with one
