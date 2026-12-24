@@ -1,11 +1,13 @@
 import { DomainSdkError, normalizeHostname, type DnsRecord } from '@openlink/domain'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { Data, Effect } from 'effect'
 import { customDomain } from '@openlink/db/schema'
 import { operation } from '#/server/effect/operations'
 import { Db } from '#/server/effect/services/db'
 import { Bindings } from '#/server/effect/services/bindings'
 import { useDomainClient } from '#/server/effect/services/domain-client'
+
+import { notifyDomainReady } from './activation'
 
 /** The hostname is already connected, to this or another workspace. */
 export class DomainTaken extends Data.TaggedError('DomainTaken')<{}> {}
@@ -112,13 +114,14 @@ export function listDomainsForOrganization(organizationId: string) {
   })
 }
 
-export function refreshCustomDomain(domainId: string) {
+export function refreshCustomDomain(domainId: string, source: 'manual' | 'workflow' = 'manual') {
   return Effect.gen(function* () {
     const db = yield* Db
     const [row] = yield* operation('domain.refresh.select', () =>
       db.select().from(customDomain).where(eq(customDomain.id, domainId)).limit(1),
     )
     if (!row) return null
+    if (source === 'workflow' && (row.activeAt || row.provider !== 'cloudflare')) return row
 
     // Local (memory) domains have nothing to check, and the in-memory provider
     // forgets them between requests: confirm them instead of asking it.
@@ -158,11 +161,21 @@ export function refreshCustomDomain(domainId: string) {
           activeAt,
           updatedAt: new Date(),
         })
-        .where(eq(customDomain.id, domainId))
+        // A slow pending check must not overwrite an activation committed while it was in flight.
+        .where(and(eq(customDomain.id, domainId), row.activeAt ? undefined : isNull(customDomain.activeAt)))
         .returning(),
     )
 
-    return updated ?? null
+    if (!updated) {
+      const [current] = yield* operation('domain.refresh.current', () =>
+        db.select().from(customDomain).where(eq(customDomain.id, domainId)).limit(1),
+      )
+      return current ?? null
+    }
+    if (row.provider === 'cloudflare' && !row.activeAt && updated.activeAt) {
+      yield* notifyDomainReady(updated.id, updated.organizationId)
+    }
+    return updated
   })
 }
 
@@ -232,7 +245,8 @@ export function registerCustomDomain(input: {
       ),
     )
 
-    return row!
+    if (row.provider === 'cloudflare' && row.activeAt) yield* notifyDomainReady(row.id, row.organizationId)
+    return row
   })
 }
 

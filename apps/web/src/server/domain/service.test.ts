@@ -7,6 +7,7 @@ import type { WorkerBindings } from '#/server/env'
 
 import { Db } from '#/server/effect/services/db'
 import { Bindings } from '#/server/effect/services/bindings'
+import { EmailDispatch } from '../email/dispatch'
 import { DomainClient } from '#/server/effect/services/domain-client'
 import { DomainSdkError } from '@openlink/domain'
 import { DomainTaken, registerCustomDomain, refreshCustomDomain, removeCustomDomain } from './service'
@@ -79,8 +80,9 @@ function fixture(options: {
     // Removal uses the stored hostname; undoing a registration uses the provider's.
     remove: (hostname: string) => { expect([row.hostname, remote.hostname]).toContain(hostname); return step('remove', undefined) },
   } as unknown as ReturnType<typeof createOpenLinkDomainClient>
-  const provide = <A, E>(effect: Effect.Effect<A, E, Db | Bindings | DomainClient>) => effect.pipe(
+  const provide = <A, E>(effect: Effect.Effect<A, E, Db | Bindings | DomainClient | EmailDispatch>) => effect.pipe(
     Effect.provideService(Db, db),
+    Effect.provideService(EmailDispatch, { send: () => Effect.die('unexpected email') }),
     Effect.provideService(Bindings, { DOMAIN_PROVIDER: options.provider ?? 'memory' } as WorkerBindings),
     Effect.provideService(DomainClient, Effect.succeed(client)),
   )
