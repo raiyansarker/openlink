@@ -1,3 +1,4 @@
+import { emailFooterLmx } from "./footer";
 import { barWidths, barColor } from "../src/digest-bars";
 
 // Loops only accepts literal divider widths. Select one divider per day
@@ -68,5 +69,8 @@ ${dayBars}  </ColumnItem>
     <ColumnItem><Paragraph fontSize="14" align="right"><Text textColor="#475467">{data.topLinks[].share}</Text></Paragraph></ColumnItem>
   </Columns>
 </For>
-<Button href="{data.analyticsUrl}" align="center" bgColor="#cc4209" textColor="#ffffff" borderRadius="8" innerXPadding="22" innerYPadding="14" fontSize="15" paddingTop="24" paddingBottom="16">View full analytics</Button>
-<Paragraph align="center" fontSize="13"><Link href="{data.settingsUrl}"><Underline>Manage digest settings</Underline></Link></Paragraph>`;
+<Button href="{data.analyticsUrl}" align="center" bgColor="#cc4209" textColor="#ffffff" borderRadius="8" innerXPadding="22" innerYPadding="14" fontSize="15" paddingTop="24" paddingBottom="0">View full analytics</Button>
+${emailFooterLmx(
+  "you own {data.workspaceName} and weekly digests are enabled for this workspace",
+  '<Link href="{data.settingsUrl}"><Underline>Manage digest settings</Underline></Link>',
+)}`;
