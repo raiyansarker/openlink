@@ -36,6 +36,8 @@
 	// Retain the production Loops template mapping across deploys.
 	"keep_vars": true,
 	"vars": {
+		// Keep the existing dashboard-managed template map intact.
+		"LOOPS_DOMAIN_READY_ID": "cmy20ovd90n7q0kx8lcjly29r",
 		// SES sender (not a secret). The address or domain must be verified in Amazon SES.
 		"EMAIL_FROM": "OpenLink <no-reply@raiyansarker.com>"
 	},

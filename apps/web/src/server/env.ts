@@ -15,6 +15,7 @@ export type WorkerBindings = OpenLinkDomainEnv & {
   /** Outgoing email. `EmailDispatch` starts a run per email event (`EmailWorkflow`), which builds the email from D1 and sends it. */
   EMAIL_WORKFLOW?: Workflow<EmailEvent>
   LOOPS_API_KEY?: string
+  LOOPS_DOMAIN_READY_ID?: string
   LOOPS_TRANSACTIONAL_IDS?: Partial<Record<EmailTemplateName, string>>
   /** Amazon SES credentials (Worker secrets) for production email. Not needed under `vite dev`, which sends to Mailtrap Local. */
   AWS_SES_ACCESS_KEY_ID?: string
