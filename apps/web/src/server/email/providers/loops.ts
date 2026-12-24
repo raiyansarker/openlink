@@ -34,9 +34,8 @@ export const loopsProvider = Effect.gen(function* () {
               body: JSON.stringify({
                 email: to,
                 transactionalId,
-                // Keep the editor template usable during the MJML cutover.
                 dataVariables: message.template === 'weekly-analytics-digest'
-                  ? { ...message.props, ...digestVariables(message.props) }
+                  ? digestVariables(message.props)
                   : message.props,
                 addToAudience: false,
               }),

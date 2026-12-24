@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { link, linkClick, organization, organizationMember, user } from '@openlink/db/schema'
-import { digestVariables } from '@openlink/email'
+import { digestVariables, renderEmail } from '@openlink/email'
 import { eq } from 'drizzle-orm'
 import { Effect } from 'effect'
 import { Bindings } from '../effect/services/bindings'
@@ -72,16 +72,21 @@ test('Loops digest reflects tied peaks, quiet days and missing links', async () 
   const result = await composeEmail(await setup(), env, event)
   if (typeof result === 'string' || result.message.template !== 'weekly-analytics-digest') throw new Error('Missing digest')
   const props = result.message.props
-  expect(digestVariables(props)).toMatchObject({
-    monHeight: '88', monColor: '#cc4209', sunHeight: '88', sunColor: '#cc4209',
-    tueHeight: '0', tueColor: 'transparent', tueClicks: '0',
-    topLink1Title: 'Launch', topLink1Display: 'table-row', topLink2Display: 'none', topLink3Display: 'none',
+  const variables = digestVariables(props)
+  expect(variables).toMatchObject({
+    monClicks: '1', sunClicks: '1', tueClicks: '0', avgClicks: '0.3',
+    monBar: '100', sunBar: '100', tueBar: '0',
+    topLinks: [{ title: 'Launch', clicks: '2', share: '100%' }],
     analyticsUrl: props.analyticsUrl, settingsUrl: props.settingsUrl,
   })
-  const dailyClicks = props.dailyClicks.map((day, i) => ({ ...day, clicks: i === 2 ? 1200 : 600 }))
-  expect(digestVariables({ ...props, dailyClicks })).toMatchObject({
-    monHeight: '44', monColor: '#b6c1cf', wedHeight: '88', wedClicks: '1,200', wedLabelColor: '#cc4209',
-  })
+  const { html, text } = await renderEmail(result.message)
+  expect(html).toContain(props.analyticsUrl)
+  expect(html).toContain(props.settingsUrl)
+  expect(text).toContain('Launch')
+  expect(text).not.toContain('Documentation')
+  expect(text).toContain('Peak of 1 click on 2 days')
+  const dailyClicks = props.dailyClicks.map((day, i) => ({ ...day, clicks: i === 2 ? 12000 : 600 }))
+  expect(digestVariables({ ...props, dailyClicks })).toMatchObject({ monClicks: '600', monBar: '10', wedClicks: '12K', wedBar: '100' })
 })
 
 test('digest measures reach and link share across the whole week with no previous clicks', async () => {
