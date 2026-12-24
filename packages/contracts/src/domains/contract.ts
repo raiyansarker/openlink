@@ -1,4 +1,4 @@
-import { type } from 'arktype'
+import { type } from '../arktype'
 
 import { EmptyResponse } from '../system/schema'
 import { oc, openapi } from '../oc'
