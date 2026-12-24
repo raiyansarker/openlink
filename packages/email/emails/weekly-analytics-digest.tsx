@@ -31,7 +31,8 @@ const preview: WeeklyAnalyticsDigestEmailProps = {
   settingsUrl: "https://openlink.example/settings/general?workspace=north-studio",
 };
 
-export default function WeeklyAnalyticsDigestEmail(props: WeeklyAnalyticsDigestEmailProps = preview) {
+export default function WeeklyAnalyticsDigestEmail(input: WeeklyAnalyticsDigestEmailProps = preview) {
+  const props = { ...preview, ...input };
   return (
     <EmailLayout baseUrl={props.baseUrl} logoUrl={props.logoUrl} preview={`Weekly analytics for ${props.workspaceName}`}>
       <EmailHeading eyebrow="Weekly analytics">{props.workspaceName}</EmailHeading>
