@@ -3,12 +3,14 @@ import { organization, organizationInvite, organizationMember, user, verificatio
 import type { EmailMessage } from '@openlink/email'
 import { createEmailVerificationToken } from 'better-auth/api'
 import { and, desc, eq, gt, inArray, like } from 'drizzle-orm'
+import { Effect } from 'effect'
 
+import { Db } from '../effect/services/db'
 import type { WorkerBindings } from '../env'
 import type { EmailEvent } from './events'
-import { composeWeeklyDigest } from './weekly-digest'
 import { EmailFormat } from './format'
 import type { EmailDraft } from './job'
+import { composeWeeklyDigest } from './weekly-digest'
 
 /** Better Auth's verification and reset links are valid for one hour. */
 const LINK_LIFETIME_SECONDS = 60 * 60
@@ -70,7 +72,7 @@ async function latestResetToken(db: OpenLinkDb, userId: string, now: Date) {
  */
 export async function composeEmail(db: OpenLinkDb, env: Env, event: EmailEvent, now = new Date()): Promise<ComposedEmail | SkipReason> {
   if (event.type === 'weekly-analytics-digest') {
-    const digest = await composeWeeklyDigest(db, env, event)
+    const digest = await Effect.runPromise(composeWeeklyDigest(env, event).pipe(Effect.provideService(Db, db)))
     return typeof digest === 'string' ? digest : { to: digest.to, message: brandEmail(env, digest.draft) }
   }
   if (event.type === 'workspace-invite') {

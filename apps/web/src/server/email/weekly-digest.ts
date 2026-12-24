@@ -1,12 +1,15 @@
-import type { OpenLinkDb } from '@openlink/db'
 import { link, linkClick, organization, organizationMember, user } from '@openlink/db/schema'
 import { and, count, desc, eq, exists, gt, gte, lt, sql } from 'drizzle-orm'
+import { Effect } from 'effect'
 
+import { operation, type BackendError } from '../effect/operations'
+import { Bindings } from '../effect/services/bindings'
+import { Db } from '../effect/services/db'
 import type { WorkerBindings } from '../env'
 import { ServerLog } from '../observability/server-log'
-import type { EmailDraft } from './job'
 import type { EmailEvent } from './events'
 import { EmailFormat } from './format'
+import type { EmailDraft } from './job'
 
 const DAY = 86_400_000
 const WEEK = 7 * DAY
@@ -26,7 +29,14 @@ function eligibleOwner() {
 }
 
 /** IDs are stable across cron replays. Workflow params contain neither addresses nor analytics. */
-export async function queueWeeklyDigests(db: OpenLinkDb, workflow: NonNullable<WorkerBindings['EMAIL_WORKFLOW']>, scheduledTime: number) {
+export const queueWeeklyDigests = Effect.fn('email.queueWeeklyDigests')(function* (scheduledTime: number) {
+  const { EMAIL_WORKFLOW: workflow, LOOPS_API_KEY, LOOPS_TRANSACTIONAL_IDS } = yield* Bindings
+  if (!workflow) return ServerLog.warn('email.workflow_missing', { type: 'weekly-analytics-digest' })
+  if (LOOPS_API_KEY?.trim() && !LOOPS_TRANSACTIONAL_IDS?.['weekly-analytics-digest']?.trim()) {
+    return ServerLog.warn('email.digest_template_missing', {})
+  }
+
+  const db = yield* Db
   const weekEnd = digestWeekEnd(scheduledTime)
   const clickedThisWeek = db.select({ one: sql<number>`1` }).from(linkClick).where(and(
     eq(linkClick.organizationId, organization.id),
@@ -35,58 +45,59 @@ export async function queueWeeklyDigests(db: OpenLinkDb, workflow: NonNullable<W
   ))
   let cursor: string | undefined
   while (true) {
-    const owners: { id: string }[] = await db.select({ id: organizationMember.id })
+    const owners = yield* operation('email.digest.eligibleOwners', () => db.select({ id: organizationMember.id })
       .from(organizationMember)
       .innerJoin(organization, eq(organization.id, organizationMember.organizationId))
       .innerJoin(user, eq(user.id, organizationMember.userId))
       .where(and(eligibleOwner(), exists(clickedThisWeek), cursor === undefined ? undefined : gt(organizationMember.id, cursor)))
       .orderBy(organizationMember.id)
-      .limit(BATCH_SIZE)
+      .limit(BATCH_SIZE))
     if (!owners.length) return
-    const result = await workflow.createBatch({
+    const result = yield* operation('email.digest.createBatch', () => workflow.createBatch({
       instances: owners.map(({ id }) => ({
         id: `weekly-${weekEnd}-${id}`,
         params: { type: 'weekly-analytics-digest', memberId: id, weekEnd },
       })),
-    })
+    }))
     if (result.errors.length) ServerLog.warn('email.digest_queue_errors', { weekEnd, codes: result.errors.map(({ code }) => code) })
     if (owners.length < BATCH_SIZE) return
     cursor = owners[owners.length - 1].id
   }
-}
+})
 
-export async function composeWeeklyDigest(
-  db: OpenLinkDb,
+export const composeWeeklyDigest = Effect.fn('email.composeWeeklyDigest')(function* (
   env: Pick<WorkerBindings, 'BETTER_AUTH_URL'>,
   event: DigestEvent,
-): Promise<{ to: string; draft: EmailDraft } | 'digest_disabled_or_empty'> {
+): Effect.fn.Return<{ to: string; draft: EmailDraft } | 'digest_disabled_or_empty', BackendError, Db> {
+  const db = yield* Db
   const start = new Date(event.weekEnd - WEEK)
   const end = new Date(event.weekEnd)
   const previousStart = new Date(event.weekEnd - 2 * WEEK)
-  const [owner] = await db.select({ organizationId: organization.id, name: organization.name, slug: organization.slug, email: user.email })
+  const [owner] = yield* operation('email.digest.owner', () => db.select({ organizationId: organization.id, name: organization.name, slug: organization.slug, email: user.email })
     .from(organizationMember)
     .innerJoin(organization, eq(organization.id, organizationMember.organizationId))
     .innerJoin(user, eq(user.id, organizationMember.userId))
     .where(and(eq(organizationMember.id, event.memberId), eligibleOwner()))
-    .limit(1)
+    .limit(1))
   if (!owner) return 'digest_disabled_or_empty'
 
   const scope = eq(linkClick.organizationId, owner.organizationId)
   const clicks = count()
   // The click timestamp is stored in milliseconds. Group into UTC day starts.
   const day = sql<number>`cast(${linkClick.occurredAt} / ${DAY} as integer) * ${DAY}`
-  const [days, previous, topLinks] = await Promise.all([
-    db.select({ day, clicks }).from(linkClick)
+  const [days, previous, topLinks] = yield* Effect.all([
+    operation('email.digest.dailyClicks', () => db.select({ day, clicks }).from(linkClick)
       .where(and(scope, gte(linkClick.occurredAt, start), lt(linkClick.occurredAt, end)))
-      .groupBy(day),
-    db.select({ clicks }).from(linkClick).where(and(scope, gte(linkClick.occurredAt, previousStart), lt(linkClick.occurredAt, start))),
-    db.select({ title: link.title, slug: link.slug, clicks }).from(linkClick)
+      .groupBy(day)),
+    operation('email.digest.previousClicks', () => db.select({ clicks }).from(linkClick)
+      .where(and(scope, gte(linkClick.occurredAt, previousStart), lt(linkClick.occurredAt, start)))),
+    operation('email.digest.topLinks', () => db.select({ title: link.title, slug: link.slug, clicks }).from(linkClick)
       .innerJoin(link, and(eq(link.id, linkClick.linkId), eq(link.organizationId, owner.organizationId)))
       .where(and(scope, gte(linkClick.occurredAt, start), lt(linkClick.occurredAt, end)))
       .groupBy(link.id)
       .orderBy(desc(clicks), link.id)
-      .limit(3),
-  ])
+      .limit(3)),
+  ], { concurrency: 3 })
   const total = days.reduce((sum, row) => sum + row.clicks, 0)
   if (!total) return 'digest_disabled_or_empty'
 
@@ -138,4 +149,4 @@ export async function composeWeeklyDigest(
       },
     },
   }
-}
+})

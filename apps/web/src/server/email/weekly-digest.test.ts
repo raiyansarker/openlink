@@ -1,6 +1,10 @@
 import { expect, test } from 'bun:test'
 import { link, linkClick, organization, organizationMember, user } from '@openlink/db/schema'
 import { eq } from 'drizzle-orm'
+import { Effect } from 'effect'
+import { Bindings } from '../effect/services/bindings'
+import { Db } from '../effect/services/db'
+import type { WorkerBindings } from '../env'
 import { createTestDatabase } from '../testing/sqlite'
 import { composeEmail } from './compose'
 import { digestWeekEnd, queueWeeklyDigests } from './weekly-digest'
@@ -62,11 +66,28 @@ test('weekly scheduling targets verified owners and rechecks opt-out before deli
       instances.push(...batch.instances)
       return { created: [], errors: [] }
     },
-  } as unknown as Parameters<typeof queueWeeklyDigests>[1]
-  await queueWeeklyDigests(db, workflow, now.getTime())
+  } as unknown as NonNullable<WorkerBindings['EMAIL_WORKFLOW']>
+  const queue = queueWeeklyDigests(now.getTime()).pipe(
+    Effect.provideService(Db, db),
+    Effect.provideService(Bindings, { EMAIL_WORKFLOW: workflow } as WorkerBindings),
+  )
+  await Effect.runPromise(queue)
   expect(instances).toEqual([{ id: `weekly-${weekEnd}-owner`, params: event }])
   await db.update(organization).set({ weeklyAnalyticsDigest: false }).where(eq(organization.id, 'o1'))
-  await queueWeeklyDigests(db, workflow, now.getTime())
+  await Effect.runPromise(queue)
   expect(instances).toHaveLength(1)
   expect(await composeEmail(db, env, event)).toBe('digest_disabled_or_empty')
+})
+
+test('a rejected workflow batch surfaces a typed backend failure', async () => {
+  const db = await setup()
+  const cause = new Error('workflows unavailable')
+  const workflow = {
+    createBatch: () => Promise.reject(cause),
+  } as unknown as NonNullable<WorkerBindings['EMAIL_WORKFLOW']>
+
+  await expect(Effect.runPromise(queueWeeklyDigests(now.getTime()).pipe(
+    Effect.provideService(Db, db),
+    Effect.provideService(Bindings, { EMAIL_WORKFLOW: workflow } as WorkerBindings),
+  ))).rejects.toMatchObject({ _tag: 'BackendError', operation: 'email.digest.createBatch', cause })
 })
