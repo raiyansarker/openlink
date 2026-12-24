@@ -15,7 +15,7 @@ This package contains email-safe React Email templates. The templates intentiona
 | API key created                        | API key lifecycle                           | Planned integration |
 | API key revoked or rotated             | API key lifecycle                           | Planned integration |
 | Domain verified or verification failed | Custom-domain verification                  | Planned integration |
-| Weekly analytics digest                | Link analytics and click reporting          | Planned             |
+| `weekly-analytics-digest`               | Link analytics and click reporting          | Ready               |
 
 ## Local preview
 
@@ -62,3 +62,9 @@ From `apps/web`, run `bunx wrangler secret put LOOPS_API_KEY` and enter the key 
 ```
 
 Loops takes priority once the key and all six IDs are present. To switch back to SES, remove the ID mapping and redeploy with the SES settings intact. The workflow retries transient failures with the same idempotency key. It never switches providers after a failed send within an attempt.
+
+### Weekly analytics digest
+
+Workspace owners can turn the digest on or off under **Settings → General → Email notifications**. It starts on for new and existing workspaces. The Monday 09:00 UTC schedule queues a digest for verified owners of enabled workspaces with clicks in the previous complete UTC week.
+
+For Loops, publish the weekly analytics digest template and add its ID as `weekly-analytics-digest` in `LOOPS_TRANSACTIONAL_IDS`. The template receives `workspaceName`, `period`, `clicks`, `previousClicks`, `comparison`, `peakSummary`, `dailyClicks` (an array of `{ day, clicks, bar }`), `topLinks` (an array of `{ title, clicks }`), `analyticsUrl`, `settingsUrl`, `baseUrl`, and `logoUrl`. Existing transactional email continues to work before that ID is set. The weekly schedule skips queuing digests when the Loops key exists but the digest ID is missing.

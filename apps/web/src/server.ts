@@ -1,6 +1,7 @@
 import handler from '@tanstack/react-start/server-entry'
 
 import { getDb } from '#/server/db'
+import type { WorkerBindings } from '#/server/env'
 import { runScheduled } from '#/server/scheduled'
 
 /**
@@ -11,7 +12,7 @@ export { EmailWorkflow } from '#/server/email/workflow'
 
 export default {
   fetch: handler.fetch,
-  scheduled(controller: ScheduledController, _env: unknown, ctx: ExecutionContext) {
-    ctx.waitUntil(runScheduled(controller, getDb))
+  scheduled(controller: ScheduledController, env: WorkerBindings, ctx: ExecutionContext) {
+    ctx.waitUntil(runScheduled(controller, getDb, env))
   },
 }

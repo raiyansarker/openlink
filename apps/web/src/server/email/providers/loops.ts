@@ -15,13 +15,17 @@ export const loopsProvider = Effect.gen(function* () {
     'email-verification': ids?.['email-verification']?.trim(),
     'password-reset': ids?.['password-reset']?.trim(),
     'security-alert': ids?.['security-alert']?.trim(),
-  } satisfies Record<EmailTemplateName, string | undefined>
+  } satisfies Record<Exclude<EmailTemplateName, 'weekly-analytics-digest'>, string | undefined>
   if (!key || Object.values(templates).some((id) => !id)) return yield* new EmailProviderUnavailable({ provider: 'loops' })
 
   return {
     name: 'loops',
     send: ({ to, message }, { idempotencyKey }) =>
       Effect.gen(function* () {
+        const transactionalId = message.template === 'weekly-analytics-digest'
+          ? ids?.['weekly-analytics-digest']?.trim()
+          : templates[message.template]
+        if (!transactionalId) return yield* new EmailDeliveryError({ message: 'Loops weekly digest template ID is missing', retryable: false })
         const response = yield* Effect.tryPromise({
           try: () =>
             fetch('https://app.loops.so/api/v1/transactional', {
@@ -29,7 +33,7 @@ export const loopsProvider = Effect.gen(function* () {
               headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
               body: JSON.stringify({
                 email: to,
-                transactionalId: templates[message.template],
+                transactionalId,
                 dataVariables: message.props,
                 addToAudience: false,
               }),

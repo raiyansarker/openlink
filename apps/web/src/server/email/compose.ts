@@ -6,6 +6,7 @@ import { and, desc, eq, gt, inArray, like } from 'drizzle-orm'
 
 import type { WorkerBindings } from '../env'
 import type { EmailEvent } from './events'
+import { composeWeeklyDigest } from './weekly-digest'
 import { EmailFormat } from './format'
 import type { EmailDraft } from './job'
 
@@ -21,6 +22,7 @@ export type ComposedEmail = { to: string; message: EmailMessage }
 
 /** Why an event became no email. Logged; never an error, since nothing is wrong. */
 export type SkipReason =
+  | 'digest_disabled_or_empty'
   | 'user_deleted'
   | 'already_verified'
   | 'no_reset_token'
@@ -67,6 +69,10 @@ async function latestResetToken(db: OpenLinkDb, userId: string, now: Date) {
  * verified, the reset was used up, or the invite was revoked, accepted or has expired.
  */
 export async function composeEmail(db: OpenLinkDb, env: Env, event: EmailEvent, now = new Date()): Promise<ComposedEmail | SkipReason> {
+  if (event.type === 'weekly-analytics-digest') {
+    const digest = await composeWeeklyDigest(db, env, event)
+    return typeof digest === 'string' ? digest : { to: digest.to, message: brandEmail(env, digest.draft) }
+  }
   if (event.type === 'workspace-invite') {
     const [invite] = await db
       .select({ email: organizationInvite.email, role: organizationInvite.role, expiresAt: organizationInvite.expiresAt, acceptedAt: organizationInvite.acceptedAt, workspace: organization.name })
