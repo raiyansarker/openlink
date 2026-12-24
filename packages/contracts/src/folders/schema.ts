@@ -1,4 +1,4 @@
-import { type } from 'arktype'
+import { type } from '../arktype'
 
 import { OrganizationIdPath } from '../organizations/schema'
 

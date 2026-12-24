@@ -1,4 +1,4 @@
-import { type } from 'arktype'
+import { type } from '../arktype'
 import { describe, expect, test } from 'bun:test'
 import {
   CreateOrganizationInviteRequest,
