@@ -67,20 +67,40 @@ export function EmailLayout({
             </Row>
           </Section>
           {children}
-          <Hr style={styles.rule} />
-          <Text style={styles.footer}>{footer}</Text>
-          <Text style={styles.footerLinks}>
-            <Link href={baseUrl} style={styles.footerLink}>
-              OpenLink
-            </Link>
-            {"  ·  "}
-            <Link href={`${baseUrl}/settings`} style={styles.footerLink}>
-              Account settings
-            </Link>
-          </Text>
+          <EmailFooter baseUrl={baseUrl}>{footer}</EmailFooter>
         </Container>
       </Body>
     </Html>
+  );
+}
+
+export function EmailFooter({
+  baseUrl = "https://openlink.example",
+  children,
+  digestSettingsUrl,
+}: Pick<EmailLayoutProps, "baseUrl" | "children"> & { digestSettingsUrl?: string }) {
+  return (
+    <>
+      <Hr style={styles.rule} />
+      <Text style={styles.footer}>{children}</Text>
+      <Text style={styles.footerLinks}>
+        <Link href={baseUrl} style={styles.footerLink}>
+          OpenLink
+        </Link>
+        {"  ·  "}
+        <Link href={`${baseUrl}/settings`} style={styles.footerLink}>
+          Account settings
+        </Link>
+        {digestSettingsUrl && (
+          <>
+            {"  ·  "}
+            <Link href={digestSettingsUrl} style={styles.footerLink}>
+              Manage digest settings
+            </Link>
+          </>
+        )}
+      </Text>
+    </>
   );
 }
 
