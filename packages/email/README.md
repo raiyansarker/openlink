@@ -67,10 +67,21 @@ Loops takes priority once the key and all six IDs are present. To switch back to
 
 Workspace owners can turn the digest on or off under **Settings → General → Email notifications**. It starts on for new and existing workspaces. The Monday 09:00 UTC schedule queues a digest for verified owners of enabled workspaces with clicks in the previous complete UTC week.
 
-For Loops, publish the weekly analytics digest template and add its ID as `weekly-analytics-digest` in `LOOPS_TRANSACTIONAL_IDS`. The template receives `workspaceName`, `period`, `clicks`, `previousClicks`, `comparison`, `peakSummary`, `chartRows` (padded monochrome and accent sections for each chart row), `chartLabels`, `chartCounts`, `earlyWeek`, `lateWeek`, `topLinks` (an array of `{ title, clicks }`), `analyticsUrl`, `settingsUrl`, `baseUrl`, and `logoUrl`. Existing transactional email continues to work before that ID is set. The weekly schedule skips queuing digests when the Loops key exists but the digest ID is missing.
+The digest has two templates. Keep their layout and copy in sync when making changes.
 
-### Import the React digest into Loops
+- [emails/weekly-analytics-digest.tsx](emails/weekly-analytics-digest.tsx) renders the React Email version for local previews, Mailtrap and SES.
+- [loops/weekly-analytics-digest.lmx.ts](loops/weekly-analytics-digest.lmx.ts) generates LMX, the markup Loops uses for editable email blocks. Loops requires fixed divider widths, so the TypeScript generates the possible bar widths for each weekday. At send time the app supplies the template ID and data, including which width to display. Pushing this file does not update the [Loops draft](https://app.loops.so/transactional/cmy139gkk04r70kwvavo6z609).
 
-From this package, run `bun scripts/export-weekly-digest.ts > /tmp/openlink-weekly-digest.mjml`. Import that file into a new transactional draft using **Bring your own MJML**. The export uses the React layout with Loops variables for the numbers, bar dimensions, colors, link rows and destinations. The provider includes both the existing editor fields and the MJML variables during migration.
+Both versions use [the same bar calculations](src/digest-bars.ts). Each bar scales to the weekly peak in 5% steps. Positive days start at 10%, zero days are blank, and only peak days receive a full orange bar. The daily average includes quiet days. The summary counts distinct visitors and links for the entire week. Each link’s share uses all workspace clicks as the denominator.
 
-Before switching the weekly template ID, preview a zero day, tied peaks and a workspace with one link. Verify that Loops substitutes variables in inline styles and height attributes, hides unused rows and preserves dashboard links. Publish only after checking an inbox preview.
+Deploy the updated sender before publishing the draft. The sender still supplies the previous chart fields for the published version. Keep the published transactional ID under `weekly-analytics-digest` in `LOOPS_TRANSACTIONAL_IDS`. When the Loops key is present without that ID, the weekly schedule skips queuing digests.
+
+### Updating the Loops draft
+
+From this package, `bun scripts/export-weekly-digest.ts` prints the native LMX for the draft email message’s `lmx` field. Use the current draft content revision as `expectedRevisionId` when updating through the Loops API. The theme ID and static logo placeholder belong to the OpenLink team.
+
+- Subject — `Weekly analytics for {data.workspaceName}`
+- Preview — `{data.clicks} total clicks. {data.trend}.`
+- Data — `digestVariables(props)` supplies the header and summary, `monClicks` through `sunClicks`, `monBar` through `sunBar`, `avgClicks`, `topLinks` (up to three rows with `title`, `clicks`, and `share`), and the analytics and settings URLs.
+
+Compare the Loops render against the local preview at desktop and phone widths. Include a zero day, tied peaks, and a single long link title.
