@@ -58,6 +58,7 @@ export function toOrganizationDto(row: typeof organization.$inferSelect) {
     id: row.id,
     name: row.name,
     slug: row.slug,
+    weeklyAnalyticsDigest: row.weeklyAnalyticsDigest,
     ...(row.logoKey ? { logoUrl: MediaKey.toUrl(row.logoKey) } : {}),
     createdAt: row.createdAt.toISOString(),
   }

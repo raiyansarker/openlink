@@ -84,6 +84,7 @@ export const organizationsController = {
 
   updateOrganization: os.organizations.updateOrganization.effect(function* ({ input, errors }) {
     const { session } = yield* requireOrgMemberEffect(input.params.organizationId, 'workspace:write')
+    if (input.body.weeklyAnalyticsDigest !== undefined) yield* requireOrgOwnerEffect(input.params.organizationId)
     const saved = yield* updateWorkspace({ organizationId: input.params.organizationId, ...input.body }).pipe(
       Effect.catchTags({
         UploadRejected: (error) => Effect.fail(errors.BAD_REQUEST({ message: error.message })),
@@ -96,6 +97,9 @@ export const organizationsController = {
     const changes = [
       ...(before.name !== org.name ? [{ label: 'Name', from: before.name, to: org.name }] : []),
       ...(before.slug !== org.slug ? [{ label: 'URL', from: before.slug, to: org.slug }] : []),
+      ...(before.weeklyAnalyticsDigest !== org.weeklyAnalyticsDigest
+        ? [{ label: 'Weekly analytics digest', from: before.weeklyAnalyticsDigest ? 'on' : 'off', to: org.weeklyAnalyticsDigest ? 'on' : 'off' }]
+        : []),
       ...(logoChanged ? [{ label: 'Logo', from: before.logoKey ? 'set' : 'none', to: org.logoKey ? 'updated' : 'none' }] : []),
     ]
     if (changes.length > 0) {

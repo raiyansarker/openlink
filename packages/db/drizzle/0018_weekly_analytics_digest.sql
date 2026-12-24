@@ -1,0 +1,1 @@
+ALTER TABLE `organization` ADD `weekly_analytics_digest` integer DEFAULT true NOT NULL;

@@ -155,6 +155,13 @@ describe('transferOwnership', () => {
 })
 
 describe('organization updates', () => {
+  test('weekly analytics digest defaults on and opt-out survives other workspace edits', async () => {
+    const t = await setup()
+    expect(await t.run(updateOrganization({ organizationId: 'o1' }))).toMatchObject({ weeklyAnalyticsDigest: true })
+    expect(await t.run(updateOrganization({ organizationId: 'o1', weeklyAnalyticsDigest: false }))).toMatchObject({ weeklyAnalyticsDigest: false })
+    expect(await t.run(updateOrganization({ organizationId: 'o1', name: 'Acme Inc' }))).toMatchObject({ weeklyAnalyticsDigest: false })
+  })
+
   test('renames and re-slugs', async () => {
     const t = setup()
     const row = await t.run(updateOrganization({ organizationId: 'o1', name: 'Acme Inc', slug: 'acme-inc' }))

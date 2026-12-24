@@ -13,7 +13,7 @@ import type { ApiKeyPrincipal } from '../effect/principal'
 // Explicitly launched by authorization.test.ts, not discovered by `bun test src`.
 // Keep the real router, contracts, serializers, permissions and Effect error wrapper.
 const now = new Date('2026-01-01T00:00:00.000Z')
-const org = { id: 'org-1', name: 'Workspace', slug: 'workspace', createdAt: now, updatedAt: now }
+const org = { id: 'org-1', name: 'Workspace', slug: 'workspace', weeklyAnalyticsDigest: true, createdAt: now, updatedAt: now }
 const domain: typeof customDomain.$inferSelect = {
   id: 'domain-1', organizationId: org.id, hostname: 'go.example.com',
   readiness: 'active', provider: 'memory', providerDomainId: null,
@@ -58,7 +58,9 @@ const listMembers = mock((_organizationId: string) => Effect.succeed([memberRow]
 const updateMemberRole = mock((input: { role: 'admin' | 'member' | 'viewer' }) => Effect.succeed({ ...memberRow, role: input.role, previousRole: 'member' as const }))
 const removeMember = mock((_input: unknown) => Effect.succeed(memberRow))
 const transferOwnership = mock((_input: unknown) => Effect.succeed(memberRow))
-const updateOrganization = mock((input: { name?: string }) => Effect.succeed({ ...org, name: input.name ?? org.name }))
+const updateOrganization = mock((input: { name?: string; weeklyAnalyticsDigest?: boolean }) => Effect.succeed({
+  ...org, name: input.name ?? org.name, weeklyAnalyticsDigest: input.weeklyAnalyticsDigest ?? org.weeklyAnalyticsDigest,
+}))
 const deleteOrganization = mock((_organizationId: string) => Effect.void)
 const listPendingInvites = mock((_organizationId: string) => Effect.succeed([inviteRow]))
 const revokeInvite = mock((_organizationId: string, _inviteId: string) => Effect.succeed({ id: 'invite-1', email: 'invitee@example.com' }))
@@ -332,6 +334,12 @@ const mutations = [
     status: 200, allowed: ['owner', 'admin'], effects: [updateOrganization],
     assertWrite: () => expect(updateOrganization).toHaveBeenCalledWith({ organizationId: org.id, name: 'Renamed' }),
     response: { id: org.id, name: 'Renamed' },
+  },
+  {
+    name: 'change weekly analytics digest', method: 'PATCH', path: orgPath, body: { weeklyAnalyticsDigest: false },
+    status: 200, allowed: ['owner'], effects: [updateOrganization],
+    assertWrite: () => expect(updateOrganization).toHaveBeenCalledWith({ organizationId: org.id, weeklyAnalyticsDigest: false }),
+    response: { id: org.id, weeklyAnalyticsDigest: false },
   },
   {
     name: 'delete organization', method: 'DELETE', path: orgPath, body: undefined,

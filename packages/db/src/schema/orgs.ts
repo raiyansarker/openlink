@@ -9,6 +9,7 @@ export const organization = sqliteTable(
     slug: text('slug').notNull(),
     /** R2 object key of the uploaded logo, if any. */
     logoKey: text('logo_key'),
+    weeklyAnalyticsDigest: integer('weekly_analytics_digest', { mode: 'boolean' }).notNull().default(true),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },

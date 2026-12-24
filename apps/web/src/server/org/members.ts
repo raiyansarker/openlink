@@ -181,6 +181,7 @@ export function updateOrganization(input: {
   slug?: string
   /** A stored image's key, or null to remove the logo; leave it out to keep the current one. */
   logoKey?: string | null
+  weeklyAnalyticsDigest?: boolean
 }) {
   return Effect.gen(function* () {
     const db = yield* Db
@@ -191,6 +192,7 @@ export function updateOrganization(input: {
           ...(input.name !== undefined ? { name: input.name } : {}),
           ...(input.slug !== undefined ? { slug: input.slug } : {}),
           ...(input.logoKey !== undefined ? { logoKey: input.logoKey } : {}),
+          weeklyAnalyticsDigest: input.weeklyAnalyticsDigest,
           updatedAt: new Date(),
         })
         .where(eq(organization.id, input.organizationId))
