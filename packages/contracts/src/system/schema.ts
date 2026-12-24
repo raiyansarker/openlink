@@ -1,4 +1,4 @@
-import { type } from 'arktype'
+import { type } from '../arktype'
 
 import { EmptyResponse, HttpUrl } from '../schema-utils'
 

@@ -1,4 +1,4 @@
-import { type } from 'arktype'
+import { type } from '../arktype'
 
 import { oc, openapi } from '../oc'
 import { ListActivityQuery, ListActivityResponse, OrganizationIdPath } from './schema'

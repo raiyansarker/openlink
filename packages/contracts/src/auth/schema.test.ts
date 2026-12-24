@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type } from 'arktype'
+import { type } from '../arktype'
 import { SignUpRequest } from './schema'
 
 const valid = { email: 'ada@example.com', password: 'password-1234', name: 'Ada' }
