@@ -5,7 +5,6 @@ import { Effect } from 'effect'
 import { operation, type BackendError } from '../effect/operations'
 import { Bindings } from '../effect/services/bindings'
 import { Db } from '../effect/services/db'
-import type { WorkerBindings } from '../env'
 import { ServerLog } from '../observability/server-log'
 import type { EmailEvent } from './events'
 import { EmailFormat } from './format'
@@ -17,6 +16,12 @@ const BATCH_SIZE = 50
 const TREND_BARS = ['⎽', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█']
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 type DigestEvent = Extract<EmailEvent, { type: 'weekly-analytics-digest' }>
+type DigestProps = Extract<EmailDraft, { template: 'weekly-analytics-digest' }>['props']
+type DigestReport = {
+  to: string
+  workspaceSlug: string
+  props: Omit<DigestProps, 'analyticsUrl' | 'settingsUrl'>
+}
 
 /** Monday at midnight UTC, including when the schedule runs later that morning. */
 export function digestWeekEnd(scheduledTime: number) {
@@ -66,9 +71,8 @@ export const queueWeeklyDigests = Effect.fn('email.queueWeeklyDigests')(function
 })
 
 export const composeWeeklyDigest = Effect.fn('email.composeWeeklyDigest')(function* (
-  env: Pick<WorkerBindings, 'BETTER_AUTH_URL'>,
   event: DigestEvent,
-): Effect.fn.Return<{ to: string; draft: EmailDraft } | 'digest_disabled_or_empty', BackendError, Db> {
+): Effect.fn.Return<DigestReport | 'digest_disabled_or_empty', BackendError, Db> {
   const db = yield* Db
   const start = new Date(event.weekEnd - WEEK)
   const end = new Date(event.weekEnd)
@@ -131,22 +135,18 @@ export const composeWeeklyDigest = Effect.fn('email.composeWeeklyDigest')(functi
 
   return {
     to: owner.email,
-    draft: {
-      template: 'weekly-analytics-digest',
-      props: {
-        workspaceName: owner.name,
-        period: `${EmailFormat.date(start)} – ${EmailFormat.date(new Date(event.weekEnd - DAY))}`,
-        clicks: format.format(total),
-        previousClicks: format.format(lastTotal),
-        comparison,
-        peakSummary,
-        dailyTrend,
-        earlyWeek: formatDays(dailyClicks.slice(0, 4)),
-        lateWeek: formatDays(dailyClicks.slice(4)),
-        topLinks: topLinks.map((row) => ({ title: row.title || row.slug, clicks: format.format(row.clicks) })),
-        analyticsUrl: new URL(`/w/${encodeURIComponent(owner.slug)}/analytics`, env.BETTER_AUTH_URL).href,
-        settingsUrl: new URL(`/settings/general?workspace=${encodeURIComponent(owner.slug)}`, env.BETTER_AUTH_URL).href,
-      },
+    workspaceSlug: owner.slug,
+    props: {
+      workspaceName: owner.name,
+      period: `${EmailFormat.date(start)} – ${EmailFormat.date(new Date(event.weekEnd - DAY))}`,
+      clicks: format.format(total),
+      previousClicks: format.format(lastTotal),
+      comparison,
+      peakSummary,
+      dailyTrend,
+      earlyWeek: formatDays(dailyClicks.slice(0, 4)),
+      lateWeek: formatDays(dailyClicks.slice(4)),
+      topLinks: topLinks.map((row) => ({ title: row.title || row.slug, clicks: format.format(row.clicks) })),
     },
   }
 })

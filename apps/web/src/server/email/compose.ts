@@ -72,8 +72,20 @@ async function latestResetToken(db: OpenLinkDb, userId: string, now: Date) {
  */
 export async function composeEmail(db: OpenLinkDb, env: Env, event: EmailEvent, now = new Date()): Promise<ComposedEmail | SkipReason> {
   if (event.type === 'weekly-analytics-digest') {
-    const digest = await Effect.runPromise(composeWeeklyDigest(env, event).pipe(Effect.provideService(Db, db)))
-    return typeof digest === 'string' ? digest : { to: digest.to, message: brandEmail(env, digest.draft) }
+    const digest = await Effect.runPromise(composeWeeklyDigest(event).pipe(Effect.provideService(Db, db)))
+    if (typeof digest === 'string') return digest
+    const slug = encodeURIComponent(digest.workspaceSlug)
+    return {
+      to: digest.to,
+      message: brandEmail(env, {
+        template: 'weekly-analytics-digest',
+        props: {
+          ...digest.props,
+          analyticsUrl: new URL(`/w/${slug}/analytics`, env.BETTER_AUTH_URL).href,
+          settingsUrl: new URL(`/settings/general?workspace=${slug}`, env.BETTER_AUTH_URL).href,
+        },
+      }),
+    }
   }
   if (event.type === 'workspace-invite') {
     const [invite] = await db

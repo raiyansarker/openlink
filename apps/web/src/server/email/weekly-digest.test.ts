@@ -5,6 +5,7 @@ import { Effect } from 'effect'
 import { Bindings } from '../effect/services/bindings'
 import { Db } from '../effect/services/db'
 import type { WorkerBindings } from '../env'
+import { CRONS, runScheduled } from '../scheduled'
 import { createTestDatabase } from '../testing/sqlite'
 import { composeEmail } from './compose'
 import { digestWeekEnd, queueWeeklyDigests } from './weekly-digest'
@@ -67,7 +68,7 @@ test('weekly scheduling targets verified owners and rechecks opt-out before deli
       return { created: [], errors: [] }
     },
   } as unknown as NonNullable<WorkerBindings['EMAIL_WORKFLOW']>
-  const queue = queueWeeklyDigests(now.getTime()).pipe(
+  const queue = runScheduled({ cron: CRONS.weeklyDigest, scheduledTime: now.getTime() }).pipe(
     Effect.provideService(Db, db),
     Effect.provideService(Bindings, { EMAIL_WORKFLOW: workflow } as WorkerBindings),
   )
