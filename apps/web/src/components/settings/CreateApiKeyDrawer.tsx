@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { type } from '#/lib/arktype'
+import { type } from 'arktype'
 import { Button } from '@astryxdesign/core/Button'
 import { MultiSelector } from '@astryxdesign/core/MultiSelector'
 import { useClipboard } from '@astryxdesign/core/hooks'

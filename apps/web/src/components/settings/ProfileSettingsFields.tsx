@@ -1,7 +1,7 @@
 import { useForm } from '@tanstack/react-form'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { type } from '#/lib/arktype'
+import { type } from 'arktype'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { VStack } from '@astryxdesign/core/VStack'
 import { HStack } from '@astryxdesign/core/HStack'

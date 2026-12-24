@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { type } from '#/lib/arktype'
+import { type } from 'arktype'
 import { Button } from '@astryxdesign/core/Button'
 import ResponsiveDetailSheet from '#/components/common/ResponsiveDetailSheet'
 import { HStack } from '@astryxdesign/core/HStack'
